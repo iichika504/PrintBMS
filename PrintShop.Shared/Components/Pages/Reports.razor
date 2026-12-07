@@ -356,7 +356,7 @@ else
     private async Task BuildNowAsync()
     {
         _data = await ReportEngine.BuildAsync(Factory, _o.From, _o.To, Prefs.Current.LowStockThreshold);
-        _html = ReportEngine.BuildHtml(_data, _o, Prefs.Current.Currency, Prefs.Current.BusinessName, Prefs.Current.Primary);
+        _html = ReportHtml.Build(_data, _o, Prefs.Current.Currency, Prefs.Current.BusinessName, Prefs.Current.Primary);
         await JsonStore.SaveAsync(Factory, "report-prefs", _o);
     }
 

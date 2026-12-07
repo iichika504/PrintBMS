@@ -212,8 +212,8 @@ else
                 </NavLink>
             }
             <button type="button" class="@(MoreActive is null ? "ps-bn" : "ps-bn active")" @onclick="OpenMore" aria-label="More">
-                <MudIcon Icon="@(MoreActive?.Icon ?? Icons.Material.Rounded.GridView)" />
-                <span>@(MoreActive?.Title ?? "More")</span>
+                <MudIcon Icon="@Icons.Material.Rounded.GridView" />
+                <span>More</span>
             </button>
         </nav>
 
@@ -270,7 +270,7 @@ else
             <div class="ps-sheet-grid">
                 @foreach (var item in MoreItems)
                 {
-                    <a class="ps-tile" href="@item.Href" @onclick="CloseAll">
+                    <a class="@(CurrentPath.StartsWith(item.Href, StringComparison.OrdinalIgnoreCase) ? "ps-tile is-current" : "ps-tile")" href="@item.Href" @onclick="CloseAll">
                         <span class="ps-tile-ico"><MudIcon Icon="@item.Icon" /></span>
                         <span>@item.Title</span>
                     </a>

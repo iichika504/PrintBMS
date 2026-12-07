@@ -546,3 +546,7 @@ body.ps-hide-fab .ps-fab{transform:translateY(calc(100% + 40px));opacity:0;point
   .ps-dash{display:block}
   .ps-dash>*{margin-bottom:10px}
 }
+
+/* ==== PHASE1 ==== */
+.ps-tile.is-current{background:color-mix(in srgb,var(--mud-palette-primary) 14%,transparent);box-shadow:inset 0 0 0 2px var(--mud-palette-primary);color:var(--mud-palette-primary)}
+.ps-report-frame{background:#fff}
