@@ -94,3 +94,12 @@ window.psScrollTop = () => window.scrollTo({ top: 0, behavior: 'instant' });
     });
   }, { passive: true });
 })();
+
+// motion level + remember the gradient so the next startup screen uses it
+window.psSetTheme = (c1, c2, motion) => {
+  const b = document.body;
+  b.classList.remove('ps-motion-reduced', 'ps-motion-off');
+  if (motion === 'reduced') b.classList.add('ps-motion-reduced');
+  if (motion === 'off') b.classList.add('ps-motion-off');
+  try { localStorage.setItem('ps-g', c1 + ',' + c2); } catch (e) {}
+};

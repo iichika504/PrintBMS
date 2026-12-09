@@ -1,0 +1,157 @@
+@page "/theme"
+@implements IDisposable
+@inject IDbContextFactory<AppDbContext> Factory
+@inject SettingsService Prefs
+@inject IPlatformService Platform
+@inject ISnackbar Snackbar
+
+<PageTitle>Theme</PageTitle>
+<PageHeader Title="Theme &amp; motion" Subtitle="Gradient colours, animations and your home-screen icon" />
+
+<div class="ps-stack">
+
+    <div class="ps-card">
+        <div class="ps-card-head">
+            <b>Gradient</b>
+            <span class="ps-cell-sub">Sidebar, dashboard header, buttons, charts and the startup screen</span>
+        </div>
+        <div class="ps-gpick">
+            @foreach (var p in ThemeExtras.Presets)
+            {
+                <button type="button" class="@(T.Gradient == p.Key ? "ps-gp is-on" : "ps-gp")" @onclick="@(() => PickAsync(p.Key))">
+                    <span class="ps-gswatch" style="@SwatchStyle(p)"></span>
+                    <span>@p.Name</span>
+                </button>
+            }
+            <button type="button" class="@(T.Gradient == "custom" ? "ps-gp is-on" : "ps-gp")" @onclick="@(() => PickAsync("custom"))">
+                <span class="ps-gswatch" style="@CustomSwatch"></span>
+                <span>Custom</span>
+            </button>
+        </div>
+
+        @if (T.Gradient == "custom")
+        {
+            <div class="ps-colors">
+                <MudTextField T="string" Value="T.C1" ValueChanged="OnColor1" Label="Start colour (#RRGGBB)" Variant="Variant.Outlined"
+                              Margin="Margin.Dense" MaxLength="7" Style="max-width:190px" />
+                <MudTextField T="string" Value="T.C2" ValueChanged="OnColor2" Label="End colour (#RRGGBB)" Variant="Variant.Outlined"
+                              Margin="Margin.Dense" MaxLength="7" Style="max-width:190px" />
+            </div>
+        }
+        <p class="ps-help" style="margin:10px 0 0">Tip: darker colours keep white text easy to read. "My accent colours" follows Settings &rarr; Appearance.</p>
+    </div>
+
+    <div class="ps-card">
+        <div class="ps-card-head"><b>Motion</b><span class="ps-cell-sub">Animations and transitions</span></div>
+        <div class="ps-seg-group is-full">
+            <button type="button" class="@(T.Motion == "full" ? "ps-seg is-on" : "ps-seg")" @onclick="@(() => SetMotionAsync("full"))">Smooth</button>
+            <button type="button" class="@(T.Motion == "reduced" ? "ps-seg is-on" : "ps-seg")" @onclick="@(() => SetMotionAsync("reduced"))">Reduced</button>
+            <button type="button" class="@(T.Motion == "off" ? "ps-seg is-on" : "ps-seg")" @onclick="@(() => SetMotionAsync("off"))">Off</button>
+        </div>
+        <p class="ps-help" style="margin:10px 0">
+            <b>Smooth</b> uses short fades and slides. <b>Reduced</b> keeps only quick fades. <b>Off</b> stops every animation and transition, which also saves battery on older phones.
+        </p>
+        <div class="ps-motion-demo"><i></i></div>
+    </div>
+
+    <div class="ps-card">
+        <div class="ps-card-head"><b>Home-screen icon</b><span class="ps-cell-sub">@(Platform.IsNative ? "Adds a shortcut with your name and gradient" : "Available in the Android app")</span></div>
+        <div class="ps-ident">
+            <div class="ps-iconprev" style="@IconStyle">
+                @if (_style == "initials") { <span>@Initials</span> } else { <AppIcon Size="48" /> }
+            </div>
+            <div class="ps-ident-form">
+                <MudTextField T="string" @bind-Value="_name" Label="Name under the icon" Variant="Variant.Outlined" Margin="Margin.Dense" MaxLength="24" Immediate="true" />
+                <div class="ps-seg-group">
+                    <button type="button" class="@(_style == "printer" ? "ps-seg is-on" : "ps-seg")" @onclick="@(() => _style = "printer")">Printer</button>
+                    <button type="button" class="@(_style == "initials" ? "ps-seg is-on" : "ps-seg")" @onclick="@(() => _style = "initials")">Initials</button>
+                </div>
+            </div>
+        </div>
+        <p class="ps-help" style="margin:12px 0">Android doesn't let an app rename its own installed icon, so this adds a second icon. To remove the original, long-press it and choose Remove. That does not uninstall the app or delete any data.</p>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Rounded.AddToHomeScreen"
+                   OnClick="AddShortcutAsync" Disabled="@(!Platform.IsNative)">Add to home screen</MudButton>
+    </div>
+</div>
+
+@code {
+    private string _name = "", _style = "printer";
+
+    private ThemeSettings T => ThemeExtras.Current;
+
+    private string IconStyle
+    {
+        get
+        {
+            var (a, b) = ThemeExtras.Colors(T, Prefs.Current);
+            return "background:linear-gradient(135deg," + a + "," + b + ")";
+        }
+    }
+
+    private string CustomSwatch => "background:linear-gradient(135deg," + T.C1 + "," + T.C2 + ")";
+
+    private string Initials
+    {
+        get
+        {
+            var parts = (_name ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            if (parts.Length == 0) return "P";
+            return parts.Length == 1 ? parts[0][..1].ToUpperInvariant() : (parts[0][..1] + parts[^1][..1]).ToUpperInvariant();
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Prefs.EnsureLoadedAsync();
+        await ThemeExtras.EnsureLoadedAsync(Factory);
+        _name = string.IsNullOrWhiteSpace(T.IconName) ? Prefs.Current.BusinessName : T.IconName;
+        _style = T.IconStyle;
+        ThemeExtras.Changed += OnChanged;
+        Prefs.Changed += OnChanged;
+    }
+
+    private void OnChanged() => _ = InvokeAsync(StateHasChanged);
+
+    private string SwatchStyle(ThemeExtras.Preset p)
+    {
+        if (p.Key == "accent") return "background:linear-gradient(135deg," + Prefs.Current.Primary + "," + Prefs.Current.Secondary + ")";
+        return "background:linear-gradient(135deg," + p.C1 + "," + p.C2 + ")";
+    }
+
+    private Task PickAsync(string key) => ThemeExtras.UpdateAsync(Factory, t => t.Gradient = key);
+    private Task SetMotionAsync(string mode) => ThemeExtras.UpdateAsync(Factory, t => t.Motion = mode);
+
+    private Task OnColor1(string? v) => SetCustom(true, v);
+    private Task OnColor2(string? v) => SetCustom(false, v);
+
+    private Task SetCustom(bool first, string? v)
+    {
+        if (!ThemeExtras.IsHex(v))
+        {
+            Snackbar.Add("Use a colour like #0F766E", Severity.Warning);
+            return Task.CompletedTask;
+        }
+        return ThemeExtras.UpdateAsync(Factory, t =>
+        {
+            t.Gradient = "custom";
+            if (first) t.C1 = v!; else t.C2 = v!;
+        });
+    }
+
+    private async Task AddShortcutAsync()
+    {
+        var name = (_name ?? "").Trim();
+        if (name.Length == 0) { Snackbar.Add("Type a name first.", Severity.Warning); return; }
+
+        await ThemeExtras.UpdateAsync(Factory, t => { t.IconName = name; t.IconStyle = _style; });
+        var (a, b) = ThemeExtras.Colors(T, Prefs.Current);
+        var (ok, message) = await Platform.CreateHomeShortcutAsync(name, a, b, _style);
+        Snackbar.Add(message, ok ? Severity.Success : Severity.Warning);
+    }
+
+    public void Dispose()
+    {
+        ThemeExtras.Changed -= OnChanged;
+        Prefs.Changed -= OnChanged;
+    }
+}

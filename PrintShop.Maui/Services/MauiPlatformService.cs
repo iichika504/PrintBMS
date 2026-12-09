@@ -8,7 +8,6 @@ public sealed class MauiPlatformService : IPlatformService
     public string AppVersion => AppInfo.Current.VersionString;
     public string CacheDirectory => FileSystem.CacheDirectory;
 
-    /// <summary>Opens the Android share sheet (Drive, WhatsApp, email...).</summary>
     public async Task SaveFileAsync(string fileName, byte[] data, string mimeType)
     {
         var path = Path.Combine(FileSystem.CacheDirectory, fileName);
@@ -21,11 +20,9 @@ public sealed class MauiPlatformService : IPlatformService
         }));
     }
 
-    /// <summary>Opens Android's "Save as" screen so the user picks the folder.</summary>
     public Task<bool> SaveToDeviceAsync(string fileName, byte[] data, string mimeType) =>
         AndroidFileSaver.SaveAsync(fileName, data, mimeType);
 
-    /// <summary>Android's file picker with no type filter, so Excel files are never greyed out.</summary>
     public async Task<PickedFile?> PickFileAsync(string title)
     {
         var options = new PickOptions
@@ -45,6 +42,9 @@ public sealed class MauiPlatformService : IPlatformService
         await stream.CopyToAsync(ms);
         return new PickedFile(result.FileName, ms.ToArray());
     }
+
+    public Task<(bool Ok, string Message)> CreateHomeShortcutAsync(string name, string color1, string color2, string style) =>
+        AppIdentity.PinAsync(name, color1, color2, style);
 
     public Task PrintAsync() => Task.CompletedTask;
 

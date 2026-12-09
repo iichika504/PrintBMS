@@ -16,6 +16,7 @@
 <MudDialogProvider />
 <MudSnackbarProvider />
 <style>@_themeCss</style>
+<ThemeStyle />
 
 @if (IsWelcome)
 {
@@ -322,6 +323,7 @@ else
             new NavItem("Costing", "/costing", Icons.Material.Rounded.Calculate),
             new NavItem("Import", "/import", Icons.Material.Rounded.CloudUpload),
             new NavItem("Layout", "/layout", Icons.Material.Rounded.ViewQuilt),
+            new NavItem("Theme", "/theme", Icons.Material.Rounded.Palette),
             new NavItem("Settings", "/settings", Icons.Material.Rounded.Settings),
         ]),
     ];

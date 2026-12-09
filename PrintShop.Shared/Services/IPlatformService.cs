@@ -18,6 +18,9 @@ public interface IPlatformService
     /// <summary>Android's own file picker (shows every file). Returns null when cancelled; always null in the browser.</summary>
     Task<PickedFile?> PickFileAsync(string title);
 
+    /// <summary>Adds a home-screen shortcut with your own name and a gradient icon (Android only).</summary>
+    Task<(bool Ok, string Message)> CreateHomeShortcutAsync(string name, string color1, string color2, string style);
+
     Task PrintAsync();
     Task<bool> InstallApkAsync(string apkPath);
 }

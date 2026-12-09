@@ -1,4 +1,5 @@
-﻿@using System.Globalization
+@using System.Globalization
+@using System.Text
 
 <div class="ps-card @Class">
     <div class="ps-card-head">
@@ -9,26 +10,33 @@
         }
     </div>
 
-    @if (Items.Count == 0)
+    @if (_rows.Count == 0)
     {
         <div class="ps-empty-inline">@EmptyText</div>
     }
     else
     {
-        <div class="ps-breakdown">
-            @foreach (var it in Items)
-            {
-                <div class="ps-bar ps-bar-static">
-                    <span class="ps-bar-name" title="@it.Label">@it.Label</span>
-                    <div class="ps-meter"><i style="width:@(Pct(it.Value))%"></i></div>
-                    <span class="ps-money">@Fmt(it.Value)</span>
-                </div>
-            }
+        <div class="ps-donut-wrap">
+            <div class="ps-donut" style="@_donut"><span><b>@Short(_total)</b><small>total</small></span></div>
+            <ul class="ps-legend-list">
+                @for (var i = 0; i < _rows.Count; i++)
+                {
+                    var r = _rows[i];
+                    <li>
+                        <i style="background:@Palette[i % Palette.Length]"></i>
+                        <span class="n" title="@r.Label">@r.Label</span>
+                        <span class="v">@Pct(r.Value)</span>
+                    </li>
+                }
+            </ul>
         </div>
     }
 </div>
 
 @code {
+    private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
+    private static readonly string[] Palette = ["var(--ps-g1)", "var(--ps-g2)", "#38BDF8", "#A78BFA", "#34D399", "#94A3B8"];
+
     [Parameter, EditorRequired] public string Title { get; set; } = "";
     [Parameter] public string? Hint { get; set; }
     [Parameter] public string? Class { get; set; }
@@ -36,11 +44,41 @@
     [Parameter] public string EmptyText { get; set; } = "No data for this period.";
     [Parameter] public List<(string Label, decimal Value)> Items { get; set; } = new();
 
-    private int Pct(decimal v)
+    private List<(string Label, decimal Value)> _rows = new();
+    private decimal _total;
+    private string _donut = "";
+
+    private static string F(FormattableString s) => s.ToString(Inv);
+
+    protected override void OnParametersSet()
     {
-        var max = Items.Count == 0 ? 0 : Items.Max(i => i.Value);
-        return max <= 0 ? 0 : (int)Math.Round(v / max * 100);
+        _rows = new List<(string Label, decimal Value)>();
+        _total = Items.Where(x => x.Value > 0).Sum(x => x.Value);
+        if (_total <= 0) return;
+
+        var positive = Items.Where(x => x.Value > 0).ToList();
+        _rows.AddRange(positive.Take(5));
+        if (positive.Count > 5) _rows.Add(("Other", positive.Skip(5).Sum(x => x.Value)));
+
+        var sb = new StringBuilder("background:conic-gradient(");
+        decimal from = 0;
+        for (var i = 0; i < _rows.Count; i++)
+        {
+            var to = i == _rows.Count - 1 ? 100m : from + _rows[i].Value / _total * 100m;
+            if (i > 0) sb.Append(',');
+            sb.Append(F($"{Palette[i % Palette.Length]} {from:0.##}% {to:0.##}%"));
+            from = to;
+        }
+        sb.Append(')');
+        _donut = sb.ToString();
     }
 
-    private string Fmt(decimal v) => Currency + v.ToString("N2", CultureInfo.InvariantCulture);
+    private string Pct(decimal v) => _total > 0 ? (v / _total * 100m).ToString("0", Inv) + "%" : "-";
+
+    private string Short(decimal v)
+    {
+        if (v >= 1_000_000m) return Currency + (v / 1_000_000m).ToString("0.#", Inv) + "M";
+        if (v >= 10_000m) return Currency + (v / 1_000m).ToString("0.#", Inv) + "K";
+        return Currency + v.ToString("N0", Inv);
+    }
 }

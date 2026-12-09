@@ -1,0 +1,54 @@
+@implements IDisposable
+@inject IDbContextFactory<AppDbContext> Factory
+@inject SettingsService Prefs
+@inject IJSRuntime JS
+
+<style>@Css</style>
+
+@code {
+    private string _c1 = "#0F766E", _c2 = "#F59E0B", _motion = "full";
+
+    private MarkupString Css => new MarkupString(":root{--ps-g1:" + _c1 + ";--ps-g2:" + _c2 + "}");
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Prefs.EnsureLoadedAsync();
+        await ThemeExtras.EnsureLoadedAsync(Factory);
+        Apply();
+        ThemeExtras.Changed += OnChanged;
+        Prefs.Changed += OnChanged;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender) await PushAsync();
+    }
+
+    private void Apply()
+    {
+        var (a, b) = ThemeExtras.Colors(ThemeExtras.Current, Prefs.Current);
+        _c1 = a;
+        _c2 = b;
+        _motion = ThemeExtras.Current.Motion;
+    }
+
+    private void OnChanged() => _ = InvokeAsync(async () =>
+    {
+        Apply();
+        StateHasChanged();
+        await PushAsync();
+    });
+
+    /// <summary>Tells the page about the motion level and remembers the colours for the next startup screen.</summary>
+    private async Task PushAsync()
+    {
+        try { await JS.InvokeVoidAsync("psSetTheme", _c1, _c2, _motion); }
+        catch (Exception) { /* cosmetic only */ }
+    }
+
+    public void Dispose()
+    {
+        ThemeExtras.Changed -= OnChanged;
+        Prefs.Changed -= OnChanged;
+    }
+}

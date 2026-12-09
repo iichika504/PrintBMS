@@ -5,16 +5,23 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
     <title>PrintShop</title>
     <base href="/" />
+    <script>
+        try {
+            var g = (localStorage.getItem('ps-g') || '').split(',');
+            if (g.length === 2) { var s = document.documentElement.style; s.setProperty('--g1', g[0]); s.setProperty('--g2', g[1]); }
+        } catch (e) {}
+    </script>
     <style>
-        html,body{margin:0;height:100%;background:#0F766E}
-        .boot{position:fixed;inset:0;display:grid;place-items:center;align-content:center;gap:22px;background:linear-gradient(160deg,#0F766E,#0a3d3a);color:#fff;font-family:system-ui,Roboto,sans-serif}
+        html,body{margin:0;height:100%;background:var(--g1,#0F766E)}
+        .boot{position:fixed;inset:0;display:grid;place-items:center;align-content:center;gap:22px;color:#fff;font-family:system-ui,Roboto,sans-serif;
+              background:linear-gradient(160deg,var(--g1,#0F766E) 0%,color-mix(in srgb,var(--g2,#F59E0B) 55%,#000) 100%)}
         .boot svg{width:84px;height:84px;filter:drop-shadow(0 10px 24px rgba(0,0,0,.35))}
-        .boot-bar{width:120px;height:4px;overflow:hidden;border-radius:4px;background:rgba(255,255,255,.2)}
+        .boot-bar{width:120px;height:4px;overflow:hidden;border-radius:4px;background:rgba(255,255,255,.22)}
         .boot-bar i{display:block;width:40%;height:100%;border-radius:4px;background:#fff;animation:boot 1s ease-in-out infinite}
         @keyframes boot{0%{transform:translateX(-100%)}100%{transform:translateX(300%)}}
     </style>
     <link href="_content/MudBlazor/MudBlazor.min.css" rel="stylesheet" />
-    <link href="_content/PrintShop.Shared/ps.css?v=8" rel="stylesheet" />
+    <link href="_content/PrintShop.Shared/ps.css?v=9" rel="stylesheet" />
 </head>
 <body class="ps-native">
     <div id="app">

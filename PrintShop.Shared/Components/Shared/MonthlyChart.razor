@@ -1,38 +1,131 @@
-﻿@using System.Globalization
+@using System.Globalization
+@using System.Text
 
-<div class="ps-chart" role="img" aria-label="Monthly sales and expenses">
-    @for (var i = 0; i < 12; i++)
-    {
-        var idx = i;
-        <div class="ps-chart-col" title="@Tip(idx)">
-            <div class="ps-chart-bars">
-                <i class="ps-bar-s" style="height:@(H(Sales[idx]))%"></i>
-                <i class="ps-bar-e" style="height:@(H(Expenses[idx]))%"></i>
-            </div>
-            <span class="ps-chart-lab">@Months[idx]</span>
+<div class="ps-ch">
+    <div class="ps-ch-head">
+        <b>@MonthFull(_sel)</b>
+        <div class="ps-ch-vals">
+            <span class="ps-ch-v"><i class="ps-ch-dot s"></i>Sales @Fmt(V(Sales, _sel))</span>
+            <span class="ps-ch-v"><i class="ps-ch-dot e"></i>Expenses @Fmt(V(Expenses, _sel))</span>
+            <span class="@(Net >= 0 ? "ps-ch-v ps-pos" : "ps-ch-v ps-neg")">@(Net >= 0 ? "+" : "-")@Fmt(Math.Abs(Net))</span>
         </div>
-    }
-</div>
-<div class="ps-legend">
-    <span><span class="ps-dot ps-dot-s"></span>Sales</span>
-    <span><span class="ps-dot ps-dot-e"></span>Expenses</span>
+    </div>
+
+    <div class="ps-ch-plot">
+        <svg viewBox="0 0 120 48" preserveAspectRatio="none" aria-hidden="true">
+            <defs>
+                <linearGradient id="@GradId" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0" style="stop-color:var(--ps-g1);stop-opacity:.4" />
+                    <stop offset="1" style="stop-color:var(--ps-g1);stop-opacity:0" />
+                </linearGradient>
+            </defs>
+            <line class="ps-ch-grid" x1="0" y1="12" x2="120" y2="12" />
+            <line class="ps-ch-grid" x1="0" y1="28" x2="120" y2="28" />
+            @if (_hasData)
+            {
+                <path d="@_areaPath" fill="@FillUrl" />
+                <path d="@_salesPath" class="ps-ch-line s" />
+                <path d="@_expPath" class="ps-ch-line e" />
+            }
+        </svg>
+        <div class="ps-ch-cols">
+            @for (var i = 0; i < 12; i++)
+            {
+                var idx = i;
+                <button type="button" class="@(idx == _sel ? "ps-ch-col sel" : "ps-ch-col")" @onclick="@(() => Select(idx))" aria-label="@MonthFull(idx)">
+                    @if (idx == _sel && _hasData)
+                    {
+                        <i class="ps-ch-pt s" style="top:@Pct(V(Sales, idx))%"></i>
+                        <i class="ps-ch-pt e" style="top:@Pct(V(Expenses, idx))%"></i>
+                    }
+                </button>
+            }
+        </div>
+    </div>
+
+    <div class="ps-ch-axis">
+        @for (var i = 0; i < 12; i++)
+        {
+            <span class="@(i == _sel ? "sel" : "")">@MonthShort(i)</span>
+        }
+    </div>
 </div>
 
 @code {
+    private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
+
     [Parameter] public decimal[] Sales { get; set; } = new decimal[12];
     [Parameter] public decimal[] Expenses { get; set; } = new decimal[12];
     [Parameter] public string Currency { get; set; } = "";
 
-    private static readonly string[] Months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    private readonly string _id = Guid.NewGuid().ToString("N")[..6];
+    private int _sel = -1;
+    private bool _hasData;
+    private double _max;
+    private string _areaPath = "", _salesPath = "", _expPath = "";
 
-    private int H(decimal v)
+    private string GradId => "psg" + _id;
+    private string FillUrl => "url(#" + GradId + ")";
+    private decimal Net => V(Sales, _sel) - V(Expenses, _sel);
+
+    private static string F(FormattableString s) => s.ToString(Inv);
+    private static decimal V(decimal[] a, int i) => i >= 0 && i < a.Length ? a[i] : 0m;
+    private static decimal MaxOf(decimal[] a) => a.Length == 0 ? 0m : a.Max();
+    private string Fmt(decimal v) => Currency + v.ToString("N0", Inv);
+    private static string MonthFull(int i) => Inv.DateTimeFormat.GetMonthName(Math.Clamp(i, 0, 11) + 1);
+    private static string MonthShort(int i) => Inv.DateTimeFormat.GetAbbreviatedMonthName(i + 1);
+    private void Select(int i) => _sel = i;
+
+    private double Y(decimal v) => Math.Clamp(46.0 - (double)v / _max * 40.0, 4.0, 46.0);
+    private string Pct(decimal v) => (Y(v) / 48.0 * 100.0).ToString("0.#", Inv);
+
+    protected override void OnParametersSet()
     {
-        var max = Math.Max(Sales.Max(), Expenses.Max());
-        if (max <= 0 || v <= 0) return 0;
-        return Math.Max(3, (int)Math.Round(v / max * 100));
+        _max = (double)Math.Max(MaxOf(Sales), MaxOf(Expenses));
+        _hasData = _max > 0;
+
+        if (_sel < 0)
+        {
+            var last = -1;
+            for (var i = 0; i < 12; i++)
+                if (V(Sales, i) != 0 || V(Expenses, i) != 0) last = i;
+            _sel = last >= 0 ? last : Math.Clamp(DateTime.Today.Month - 1, 0, 11);
+        }
+
+        if (!_hasData) return;
+        var s = Points(Sales);
+        var e = Points(Expenses);
+        _salesPath = Smooth(s);
+        _expPath = Smooth(e);
+        _areaPath = _salesPath + F($" L{s[^1].X:0.##},46 L{s[0].X:0.##},46 Z");
     }
 
-    private string Tip(int i) =>
-        $"{Months[i]} — sales {Currency}{Sales[i].ToString("N0", CultureInfo.InvariantCulture)}, " +
-        $"expenses {Currency}{Expenses[i].ToString("N0", CultureInfo.InvariantCulture)}";
+    private List<(double X, double Y)> Points(decimal[] a)
+    {
+        var list = new List<(double X, double Y)>(12);
+        for (var i = 0; i < 12; i++) list.Add((5.0 + 10.0 * i, Y(V(a, i))));
+        return list;
+    }
+
+    private static double Clamp(double y) => Math.Clamp(y, 2.0, 46.0);
+
+    /// <summary>Smooth curve through the points (Catmull-Rom converted to Bezier).</summary>
+    private static string Smooth(List<(double X, double Y)> p)
+    {
+        var sb = new StringBuilder();
+        sb.Append(F($"M{p[0].X:0.##},{p[0].Y:0.##}"));
+        for (var i = 0; i < p.Count - 1; i++)
+        {
+            var p0 = p[Math.Max(i - 1, 0)];
+            var p1 = p[i];
+            var p2 = p[i + 1];
+            var p3 = p[Math.Min(i + 2, p.Count - 1)];
+            var c1x = p1.X + (p2.X - p0.X) / 6.0;
+            var c1y = Clamp(p1.Y + (p2.Y - p0.Y) / 6.0);
+            var c2x = p2.X - (p3.X - p1.X) / 6.0;
+            var c2y = Clamp(p2.Y - (p3.Y - p1.Y) / 6.0);
+            sb.Append(F($" C{c1x:0.##},{c1y:0.##} {c2x:0.##},{c2y:0.##} {p2.X:0.##},{p2.Y:0.##}"));
+        }
+        return sb.ToString();
+    }
 }
