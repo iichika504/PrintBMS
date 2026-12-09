@@ -7,8 +7,8 @@ public sealed record UpdateInfo(string Version, string Notes, string ApkUrl, lon
 public class UpdateService(IPlatformService platform)
 {
     // ▼▼ CHANGE THESE to the PUBLIC GitHub repository where you publish releases ▼▼
-    public const string Owner = "your-github-username";
-    public const string Repo = "printshop-releases";
+    public const string Owner = "iichika504";
+    public const string Repo = "PrintBMS";
 
     private static readonly HttpClient Http = new()
     {

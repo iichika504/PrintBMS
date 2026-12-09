@@ -12,8 +12,8 @@
 
 		<ApplicationTitle>PrintShop</ApplicationTitle>
 		<ApplicationId>com.printshop.app</ApplicationId>
-		<ApplicationDisplayVersion>1.0.6</ApplicationDisplayVersion>
-		<ApplicationVersion>13</ApplicationVersion>
+		<ApplicationDisplayVersion>1.0.8</ApplicationDisplayVersion>
+		<ApplicationVersion>15</ApplicationVersion>
 
 		<SupportedOSPlatformVersion>24.0</SupportedOSPlatformVersion>
 
