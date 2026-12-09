@@ -25,4 +25,5 @@ public sealed class WebPlatformService(IJSRuntime js) : IPlatformService
     public async Task PrintAsync() => await js.InvokeVoidAsync("psPrint");
 
     public Task<bool> InstallApkAsync(string apkPath) => Task.FromResult(false);
+    public Task<PickedFile?> PickFileAsync(string title) => Task.FromResult<PickedFile?>(null);
 }

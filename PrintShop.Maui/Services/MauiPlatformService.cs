@@ -25,6 +25,27 @@ public sealed class MauiPlatformService : IPlatformService
     public Task<bool> SaveToDeviceAsync(string fileName, byte[] data, string mimeType) =>
         AndroidFileSaver.SaveAsync(fileName, data, mimeType);
 
+    /// <summary>Android's file picker with no type filter, so Excel files are never greyed out.</summary>
+    public async Task<PickedFile?> PickFileAsync(string title)
+    {
+        var options = new PickOptions
+        {
+            PickerTitle = title,
+            FileTypes = new FilePickerFileType(new Dictionary<DevicePlatform, IEnumerable<string>>
+            {
+                { DevicePlatform.Android, new[] { "*/*" } }
+            })
+        };
+
+        var result = await MainThread.InvokeOnMainThreadAsync(() => FilePicker.Default.PickAsync(options));
+        if (result is null) return null;
+
+        await using var stream = await result.OpenReadAsync();
+        using var ms = new MemoryStream();
+        await stream.CopyToAsync(ms);
+        return new PickedFile(result.FileName, ms.ToArray());
+    }
+
     public Task PrintAsync() => Task.CompletedTask;
 
     public Task<bool> InstallApkAsync(string apkPath) => Task.FromResult(ApkInstaller.Install(apkPath));

@@ -1,7 +1,6 @@
-﻿using System.Globalization;
+using System.Globalization;
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
-using MiniExcelLibs;
 using PrintShop.Data;
 using PrintShop.Data.Entities;
 
@@ -16,103 +15,140 @@ public sealed record ImportResult(int Materials, int Sales, int Expenses, int Sk
 
 public class ExcelImportService(IDbContextFactory<AppDbContext> factory)
 {
+    private const int IdleLimit = 100;      // stop after this many rows without any key data
+    private const int RowLimit = 50000;
+
     private sealed class SheetData
     {
-        public List<IDictionary<string, object?>> Rows { get; init; } = new();
+        public List<Dictionary<string, object?>> Rows { get; init; } = new();
         public Dictionary<string, string> Cols { get; init; } = new();   // normalized header -> column letter
-        public int FirstDataRow { get; init; }
     }
 
+    private static readonly (string Canon, string[] Others)[] MaterialAliases =
+        { ("MATERIAL'S NAME", new[] { "MATERIAL NAME", "MATERIALS NAME", "ITEM NAME" }) };
+    private static readonly (string Canon, string[] Others)[] SaleAliases =
+    {
+        ("NAME", new[] { "CUSTOMER", "CUSTOMER NAME" }),
+        ("ORDER", new[] { "ORDER NAME", "PRODUCT", "SERVICE" }),
+        ("DATE", new[] { "ORDER DATE", "DATE OF SALE" })
+    };
+    private static readonly (string Canon, string[] Others)[] ExpenseAliases =
+    {
+        ("EXPENSE NAME", new[] { "ITEM", "ITEM NAME", "DESCRIPTION" }),
+        ("COST", new[] { "UNIT COST" })
+    };
+
     // ---------------------------------------------------------------- parse
-    public async Task<ImportPreview> ParseAsync(byte[] data)
+    public Task<ImportPreview> ParseAsync(byte[] data) => Task.Run(() => Parse(data));
+
+    private static ImportPreview Parse(byte[] data)
     {
         var notes = new List<string>();
         var materials = new List<Material>();
         var sales = new List<Sale>();
         var expenses = new List<Expense>();
 
-        var m = await LoadAsync(data, "LIST OF MATERIALS", ["MATERIAL'S NAME", "QTY", "PRICE"], notes);
-        if (m is not null)
+        using var ms = new MemoryStream(data);
+        XlsxWorkbook? wb = null;
+        try
         {
-            foreach (var row in m.Rows.Skip(m.FirstDataRow))
+            wb = new XlsxWorkbook(ms);
+
+            var m = Load(wb, new[] { "LIST OF MATERIALS", "MATERIALS", "MATERIAL LIST" },
+                new[] { "MATERIAL'S NAME", "QTY", "PRICE" }, MaterialAliases, notes);
+            if (m is not null)
             {
-                var name = Str(Cell(row, m.Cols, "MATERIAL'S NAME"));
-                if (name is null) continue;
-                var qty = Dec(Cell(row, m.Cols, "QTY"));
-                materials.Add(new Material
+                foreach (var row in m.Rows)
                 {
-                    Name = name,
-                    Category = Str(Cell(row, m.Cols, "CATEGORY")),
-                    Type = Str(Cell(row, m.Cols, "TYPE")),
-                    Size = Str(Cell(row, m.Cols, "SIZE")),
-                    Brand = Str(Cell(row, m.Cols, "BRAND")),
-                    PackQty = qty > 0 ? qty : 1,
-                    PackPrice = Dec(Cell(row, m.Cols, "PRICE")),
-                    InitialStock = Dec(Cell(row, m.Cols, "INITIAL STOCK")),
-                    UsedStock = Dec(Cell(row, m.Cols, "USED STOCK")),
-                    WhereBought = Str(Cell(row, m.Cols, "WYP")),
-                    SupplierLink = Str(Cell(row, m.Cols, "SUPPLIER LINK"))
-                });
+                    var name = Str(Cell(row, m.Cols, "MATERIAL'S NAME"));
+                    if (name is null) continue;
+                    var qty = Dec(Cell(row, m.Cols, "QTY"));
+                    materials.Add(new Material
+                    {
+                        Name = name,
+                        Category = Str(Cell(row, m.Cols, "CATEGORY")),
+                        Type = Str(Cell(row, m.Cols, "TYPE")),
+                        Size = Str(Cell(row, m.Cols, "SIZE")),
+                        Brand = Str(Cell(row, m.Cols, "BRAND")),
+                        PackQty = qty > 0 ? qty : 1,
+                        PackPrice = Dec(Cell(row, m.Cols, "PRICE")),
+                        InitialStock = Dec(Cell(row, m.Cols, "INITIAL STOCK")),
+                        UsedStock = Dec(Cell(row, m.Cols, "USED STOCK")),
+                        WhereBought = Str(Cell(row, m.Cols, "WYP")),
+                        SupplierLink = Str(Cell(row, m.Cols, "SUPPLIER LINK"))
+                    });
+                }
+            }
+
+            var s = Load(wb, new[] { "SALES" }, new[] { "NAME", "ORDER", "DATE" }, SaleAliases, notes);
+            if (s is not null)
+            {
+                var skipped = 0;
+                foreach (var row in s.Rows)
+                {
+                    var customer = Str(Cell(row, s.Cols, "NAME"));
+                    var order = Str(Cell(row, s.Cols, "ORDER"));
+                    if (customer is null && order is null) continue;          // empty template row
+
+                    var date = ToDate(Cell(row, s.Cols, "DATE"));
+                    if (date is null || order is null) { skipped++; continue; }
+
+                    sales.Add(new Sale
+                    {
+                        CustomerName = customer ?? "WALK-IN",
+                        OrderName = order,
+                        Quantity = (int)Math.Max(1, Math.Round(Dec(Cell(row, s.Cols, "QTY")))),
+                        UnitPrice = Dec(Cell(row, s.Cols, "PRICE")),
+                        Status = ToStatus(Str(Cell(row, s.Cols, "NP/P"))),
+                        PaymentMode = Str(Cell(row, s.Cols, "MOP")),
+                        Date = date.Value,
+                        Seller = Str(Cell(row, s.Cols, "SELLER")),
+                        ProductType = Str(Cell(row, s.Cols, "PRODUCT TYPE")),
+                        Remark = Str(Cell(row, s.Cols, "REMARK"))
+                    });
+                }
+                if (skipped > 0) notes.Add(skipped + " sales row(s) had no date or order and were skipped.");
+            }
+
+            var e = Load(wb, new[] { "EXPENSES", "EXPENSE" }, new[] { "EXPENSE NAME", "COST", "DATE" }, ExpenseAliases, notes);
+            if (e is not null)
+            {
+                var skipped = 0;
+                foreach (var row in e.Rows)
+                {
+                    var name = Str(Cell(row, e.Cols, "EXPENSE NAME"));
+                    if (name is null) continue;
+                    if (name.StartsWith("TOTAL", StringComparison.OrdinalIgnoreCase)) continue;   // the TOTAL line of the sheet
+
+                    var date = ToDate(Cell(row, e.Cols, "DATE"));
+                    if (date is null) { skipped++; continue; }
+
+                    expenses.Add(new Expense
+                    {
+                        Name = name,
+                        ExpenseType = Str(Cell(row, e.Cols, "EXPENSE TYPE")),
+                        Quantity = (int)Math.Max(1, Math.Round(Dec(Cell(row, e.Cols, "QTY")))),
+                        UnitCost = Dec(Cell(row, e.Cols, "COST")),
+                        Date = date.Value,
+                        PaymentMode = Str(Cell(row, e.Cols, "MOP")),
+                        PurchasedBy = Str(Cell(row, e.Cols, "PURCHASED BY")),
+                        Supplier = Str(Cell(row, e.Cols, "SUPPLIER")),
+                        Remark = Str(Cell(row, e.Cols, "REMARK"))
+                    });
+                }
+                if (skipped > 0) notes.Add(skipped + " expense row(s) had no date and were skipped.");
             }
         }
-
-        var s = await LoadAsync(data, "SALES", ["NAME", "ORDER", "DATE"], notes);
-        if (s is not null)
+        catch (Exception ex) when (ex is InvalidDataException or System.Xml.XmlException or IOException)
         {
-            var skipped = 0;
-            foreach (var row in s.Rows.Skip(s.FirstDataRow))
-            {
-                var customer = Str(Cell(row, s.Cols, "NAME"));
-                var order = Str(Cell(row, s.Cols, "ORDER"));
-                if (customer is null && order is null) continue;      // empty template row
-
-                var date = ToDate(Cell(row, s.Cols, "DATE"));
-                if (date is null || order is null) { skipped++; continue; }
-
-                sales.Add(new Sale
-                {
-                    CustomerName = customer ?? "WALK-IN",
-                    OrderName = order,
-                    Quantity = (int)Math.Max(1, Math.Round(Dec(Cell(row, s.Cols, "QTY")))),
-                    UnitPrice = Dec(Cell(row, s.Cols, "PRICE")),
-                    Status = ToStatus(Str(Cell(row, s.Cols, "NP/P"))),
-                    PaymentMode = Str(Cell(row, s.Cols, "MOP")),
-                    Date = date.Value,
-                    Seller = Str(Cell(row, s.Cols, "SELLER")),
-                    ProductType = Str(Cell(row, s.Cols, "PRODUCT TYPE")),
-                    Remark = Str(Cell(row, s.Cols, "REMARK"))
-                });
-            }
-            if (skipped > 0) notes.Add($"{skipped} sales row(s) had no date or order and were skipped.");
+            notes.Add("That file couldn't be read as an Excel (.xlsx) workbook: " + ex.Message);
+        }
+        finally
+        {
+            wb?.Dispose();
         }
 
-        var e = await LoadAsync(data, "EXPENSES", ["EXPENSE NAME", "COST", "DATE"], notes);
-        if (e is not null)
-        {
-            var skipped = 0;
-            foreach (var row in e.Rows.Skip(e.FirstDataRow))
-            {
-                var name = Str(Cell(row, e.Cols, "EXPENSE NAME"));
-                if (name is null) continue;
-
-                var date = ToDate(Cell(row, e.Cols, "DATE"));
-                if (date is null) { skipped++; continue; }
-
-                expenses.Add(new Expense
-                {
-                    Name = name,
-                    ExpenseType = Str(Cell(row, e.Cols, "EXPENSE TYPE")),
-                    Quantity = (int)Math.Max(1, Math.Round(Dec(Cell(row, e.Cols, "QTY")))),
-                    UnitCost = Dec(Cell(row, e.Cols, "COST")),
-                    Date = date.Value,
-                    PaymentMode = Str(Cell(row, e.Cols, "MOP")),
-                    PurchasedBy = Str(Cell(row, e.Cols, "PURCHASED BY")),
-                    Supplier = Str(Cell(row, e.Cols, "SUPPLIER")),
-                    Remark = Str(Cell(row, e.Cols, "REMARK"))
-                });
-            }
-            if (skipped > 0) notes.Add($"{skipped} expense row(s) had no date and were skipped.");
-        }
+        if (materials.Count + sales.Count + expenses.Count == 0 && wb is not null) notes.Add("Sheets in this file: " + string.Join(", ", wb.SheetNames));
 
         return new ImportPreview(materials, sales, expenses, notes);
     }
@@ -123,7 +159,6 @@ public class ExcelImportService(IDbContextFactory<AppDbContext> factory)
         await using var db = await factory.CreateDbContextAsync();
         int nm = 0, ns = 0, ne = 0, skipped = 0;
 
-        // dropdown values found in the file are added to the editable lists (matching existing casing)
         var lookups = (await db.LookupItems.ToListAsync())
             .GroupBy(x => x.GroupName).ToDictionary(g => g.Key, g => g.ToList());
 
@@ -162,11 +197,11 @@ public class ExcelImportService(IDbContextFactory<AppDbContext> factory)
         {
             var rows = await db.Sales.AsNoTracking()
                 .Select(x => new { x.Date, x.CustomerName, x.OrderName, x.Quantity, x.UnitPrice }).ToListAsync();
-            var have = rows.Select(x => SaleKey(x.Date, x.CustomerName, x.OrderName, x.Quantity, x.UnitPrice)).ToHashSet();
+            var have = rows.Select(x => Key(x.Date, x.CustomerName, x.OrderName, x.Quantity, x.UnitPrice)).ToHashSet();
 
             foreach (var x in p.Sales)
             {
-                if (!have.Add(SaleKey(x.Date, x.CustomerName, x.OrderName, x.Quantity, x.UnitPrice))) { skipped++; continue; }
+                if (!have.Add(Key(x.Date, x.CustomerName, x.OrderName, x.Quantity, x.UnitPrice))) { skipped++; continue; }
                 x.Seller = Canon(LookupGroups.Seller, x.Seller);
                 x.PaymentMode = Canon(LookupGroups.PaymentMode, x.PaymentMode);
                 x.ProductType = Canon(LookupGroups.ProductType, x.ProductType);
@@ -179,11 +214,11 @@ public class ExcelImportService(IDbContextFactory<AppDbContext> factory)
         {
             var rows = await db.Expenses.AsNoTracking()
                 .Select(x => new { x.Date, x.Name, x.Quantity, x.UnitCost }).ToListAsync();
-            var have = rows.Select(x => SaleKey(x.Date, x.Name, "", x.Quantity, x.UnitCost)).ToHashSet();
+            var have = rows.Select(x => Key(x.Date, x.Name, "", x.Quantity, x.UnitCost)).ToHashSet();
 
             foreach (var x in p.Expenses)
             {
-                if (!have.Add(SaleKey(x.Date, x.Name, "", x.Quantity, x.UnitCost))) { skipped++; continue; }
+                if (!have.Add(Key(x.Date, x.Name, "", x.Quantity, x.UnitCost))) { skipped++; continue; }
                 x.ExpenseType = Canon(LookupGroups.ExpenseType, x.ExpenseType);
                 x.PaymentMode = Canon(LookupGroups.PaymentMode, x.PaymentMode);
                 x.PurchasedBy = Canon(LookupGroups.Seller, x.PurchasedBy);
@@ -201,50 +236,84 @@ public class ExcelImportService(IDbContextFactory<AppDbContext> factory)
     }
 
     // ---------------------------------------------------------------- helpers
-    private static string SaleKey(DateTime date, string a, string b, int qty, decimal price) =>
+    private static string Key(DateTime date, string a, string b, int qty, decimal price) =>
         string.Join("|", date.ToString("yyyyMMdd", CultureInfo.InvariantCulture), a.Trim().ToUpperInvariant(),
             b.Trim().ToUpperInvariant(), qty, price.ToString("0.##", CultureInfo.InvariantCulture));
 
-    private static async Task<SheetData?> LoadAsync(byte[] data, string sheetName, string[] required, List<string> notes)
+    private static SheetData? Load(XlsxWorkbook wb, string[] sheetNames, string[] required,
+        (string Canon, string[] Others)[] aliases, List<string> notes)
     {
-        List<IDictionary<string, object?>> rows;
-        try
+        var found = sheetNames.FirstOrDefault(wb.HasSheet);
+        if (found is null)
         {
-            using var ms = new MemoryStream(data);
-            var raw = await MiniExcel.QueryAsync(ms, useHeaderRow: false, sheetName: sheetName);
-            rows = raw.Cast<IDictionary<string, object?>>().ToList();
-        }
-        catch (Exception)
-        {
-            notes.Add($"Sheet \"{sheetName}\" was not found — skipped.");
+            notes.Add("Sheet \"" + sheetNames[0] + "\" was not found - skipped.");
             return null;
         }
 
-        for (var i = 0; i < Math.Min(rows.Count, 15); i++)
+        Dictionary<string, string>? cols = null;
+        var rows = new List<Dictionary<string, object?>>();
+        var idle = 0;
+        var scanned = 0;
+
+        foreach (var row in wb.ReadRows(found))
         {
-            var cols = new Dictionary<string, string>();
-            foreach (var (letter, value) in rows[i])
+            if (cols is null)
             {
-                var h = Norm(value as string ?? value?.ToString());
-                if (h.Length > 0 && !cols.ContainsKey(h)) cols[h] = letter;
+                if (row.Count == 0) continue;
+                if (++scanned > 25) break;                       // header must be near the top
+                var map = HeaderMap(row, aliases);
+                if (required.All(map.ContainsKey)) cols = map;
+                continue;
             }
-            if (required.All(cols.ContainsKey))
-                return new SheetData { Rows = rows, Cols = cols, FirstDataRow = i + 1 };
+
+            var meaningful = required.Any(h => cols.TryGetValue(h, out var letter) && row.TryGetValue(letter, out var v) && !IsBlank(v));
+            if (meaningful) idle = 0;
+            else if (++idle >= IdleLimit) break;                 // empty template rows: stop reading
+
+            if (row.Count > 0) rows.Add(row);
+            if (rows.Count >= RowLimit) break;
         }
 
-        notes.Add($"Sheet \"{sheetName}\": couldn't find the header row — skipped.");
-        return null;
+        if (cols is null)
+        {
+            notes.Add("Sheet \"" + found + "\": couldn't find the header row - skipped.");
+            return null;
+        }
+        return new SheetData { Rows = rows, Cols = cols };
     }
 
-    private static string Norm(string? s) =>
-        s is null ? "" : Regex.Replace(s.Replace('’', '\'').Trim().ToUpperInvariant(), @"\s+", " ");
+    private static Dictionary<string, string> HeaderMap(Dictionary<string, object?> row, (string Canon, string[] Others)[] aliases)
+    {
+        var map = new Dictionary<string, string>();
+        foreach (var (letter, value) in row)
+        {
+            if (value is not string s) continue;
+            var h = Norm(s);
+            if (h.Length > 0 && !map.ContainsKey(h)) map[h] = letter;
+        }
+        foreach (var (canon, others) in aliases)
+        {
+            if (map.ContainsKey(canon)) continue;
+            foreach (var other in others)
+            {
+                if (map.TryGetValue(other, out var letter)) { map[canon] = letter; break; }
+            }
+        }
+        return map;
+    }
 
-    private static object? Cell(IDictionary<string, object?> row, Dictionary<string, string> cols, string name) =>
+    private static bool IsBlank(object? v) => v is null || (v is string s && string.IsNullOrWhiteSpace(s));
+
+    private static string Norm(string? s) =>
+        s is null ? "" : Regex.Replace(s.Replace('\u2019', '\'').Trim().ToUpperInvariant(), @"\s+", " ");
+
+    private static object? Cell(Dictionary<string, object?> row, Dictionary<string, string> cols, string name) =>
         cols.TryGetValue(name, out var letter) && row.TryGetValue(letter, out var v) ? v : null;
 
     private static string? Str(object? v)
     {
-        var s = Convert.ToString(v, CultureInfo.InvariantCulture)?.Trim();
+        var s = v is double d ? d.ToString("0.########", CultureInfo.InvariantCulture) : Convert.ToString(v, CultureInfo.InvariantCulture);
+        s = s?.Trim();
         return string.IsNullOrEmpty(s) ? null : s;
     }
 
@@ -253,25 +322,25 @@ public class ExcelImportService(IDbContextFactory<AppDbContext> factory)
         switch (v)
         {
             case null: return 0;
+            case double d: return double.IsFinite(d) ? (decimal)d : 0;
+            case bool b: return b ? 1 : 0;
             case string s:
                 var clean = Regex.Replace(s, @"[^\d.\-]", "");
                 return decimal.TryParse(clean, NumberStyles.Number | NumberStyles.AllowLeadingSign,
-                    CultureInfo.InvariantCulture, out var d) ? d : 0;
-            case IConvertible c:
-                try { return Convert.ToDecimal(c, CultureInfo.InvariantCulture); }
-                catch (Exception) { return 0; }
+                    CultureInfo.InvariantCulture, out var parsed) ? parsed : 0;
             default: return 0;
         }
     }
 
-    private static DateTime? ToDate(object? v) => v switch
+    private static DateTime? ToDate(object? v)
     {
-        DateTime d => d.Date,
-        double o when o > 20000 && o < 80000 => DateTime.FromOADate(o).Date,
-        int i when i > 20000 && i < 80000 => DateTime.FromOADate(i).Date,
-        string s when DateTime.TryParse(s, CultureInfo.InvariantCulture, DateTimeStyles.None, out var p) => p.Date,
-        _ => null
-    };
+        switch (v)
+        {
+            case double d when d > 20000 && d < 80000: return DateTime.FromOADate(d).Date;
+            case string s when DateTime.TryParse(s, CultureInfo.InvariantCulture, DateTimeStyles.None, out var p): return p.Date;
+            default: return null;
+        }
+    }
 
     private static PaymentStatus ToStatus(string? s)
     {

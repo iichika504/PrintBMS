@@ -1,4 +1,5 @@
 @page "/import"
+@using System.Globalization
 @inject ExcelImportService Importer
 @inject IDbContextFactory<AppDbContext> Factory
 @inject IPlatformService Platform
@@ -6,8 +7,8 @@
 @inject ISnackbar Snackbar
 
 <PageTitle>Import</PageTitle>
-<PageHeader Title="Import from Excel" Subtitle="Bring in your existing spreadsheet records">
-    <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Rounded.Download" OnClick="TemplateAsync">Excel template</MudButton>
+<PageHeader Title="Import &amp; export Excel" Subtitle="Bring your spreadsheet in, or take your records out">
+    <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Rounded.Download" OnClick="TemplateAsync">Blank template</MudButton>
 </PageHeader>
 
 <div class="ps-dash" style="margin-top:0">
@@ -15,14 +16,25 @@
 
         <div class="ps-card">
             <div class="ps-card-head"><b>1. Choose your spreadsheet</b><span class="ps-cell-sub">.xlsx</span></div>
-            <p class="ps-help">Use your original printing-business file, or fill in the Excel template. Sheets read: LIST OF MATERIALS, SALES and EXPENSES.</p>
-            <label class="ps-filebtn">
-                <MudIcon Icon="@Icons.Material.Rounded.CloudUpload" Size="Size.Small" />
-                Choose .xlsx file
-                <InputFile OnChange="OnFile" accept=".xlsx" class="ps-hidden" />
-            </label>
+            <p class="ps-help">Use your original printing-business workbook. It reads the sheets LIST OF MATERIALS, SALES and EXPENSES. Large files are fine: only the rows with data are read.</p>
+
+            @if (Platform.IsNative)
+            {
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Rounded.CloudUpload"
+                           OnClick="PickNativeAsync" Disabled="_busy">Choose Excel file</MudButton>
+            }
+            else
+            {
+                <label class="ps-filebtn">
+                    <MudIcon Icon="@Icons.Material.Rounded.CloudUpload" Size="Size.Small" />
+                    Choose Excel file
+                    <InputFile OnChange="OnFile" class="ps-hidden" />
+                </label>
+            }
+
             @if (_fileName is not null) { <span class="ps-cell-sub" style="margin-left:10px">@_fileName</span> }
             @if (_busy) { <div style="margin-top:12px"><MudProgressLinear Indeterminate="true" Color="Color.Primary" /></div> }
+            @if (_error is not null) { <div class="ps-hint ps-hint-err" style="margin-top:12px">@_error</div> }
         </div>
 
         @if (_preview is not null)
@@ -37,6 +49,15 @@
                 </div>
 
                 @foreach (var n in _preview.Notes) { <div class="ps-hint" style="margin-top:8px">@n</div> }
+
+                @if (_preview.Total == 0)
+                {
+                    <div class="ps-hint ps-hint-err" style="margin-top:8px">Nothing to import was found in this file, so the Import button stays off. Check the notes above: the sheets must be named LIST OF MATERIALS, SALES and EXPENSES.</div>
+                }
+                else if (_new.Materials + _new.Sales + _new.Expenses == 0)
+                {
+                    <div class="ps-hint" style="margin-top:8px">Everything in this file is already in the app.</div>
+                }
 
                 <div class="ps-checks">
                     <MudCheckBox T="bool" @bind-Value="_doM" Color="Color.Primary" Label="Materials" />
@@ -85,13 +106,24 @@
                 </div>
             </div>
         }
+
+        <div class="ps-card">
+            <div class="ps-card-head"><b>Export to Excel</b><span class="ps-cell-sub">Same sheets and columns as your original workbook</span></div>
+            <p class="ps-help">Creates SALES &amp; EXPENSE SUMMARY, LIST OF MATERIALS, SALES, EXPENSES and PRODUCT PRICING with all your current records. The file can be imported back here.</p>
+            <div class="ps-btnrow">
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Rounded.FolderOpen"
+                           OnClick="@(() => ExportAsync(true))" Disabled="_busy">Save to folder</MudButton>
+                <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Rounded.Share"
+                           OnClick="@(() => ExportAsync(false))" Disabled="_busy">@(Platform.IsNative ? "Share" : "Download")</MudButton>
+            </div>
+        </div>
     </div>
 
     <div class="ps-s4 ps-stack">
         <div class="ps-card">
             <div class="ps-card-head"><b>How it works</b></div>
-            <p class="ps-help">Columns are matched by their heading, so extra columns are fine. Seller, store and category names found in the file are added to your lists. A blank paid/unpaid cell counts as paid. Rows without a date are skipped.</p>
-            <p class="ps-help" style="margin:0">No file yet? Download the Excel template, fill it in and import it here.</p>
+            <p class="ps-help">Columns are matched by their heading, so extra columns are fine. Seller, store and category names found in the file are added to your lists. A blank paid/unpaid cell counts as paid. Rows without a date are skipped, and the TOTAL line is ignored.</p>
+            <p class="ps-help" style="margin:0">The file must be an Excel workbook (.xlsx). If yours is older (.xls) or a CSV, open it in Excel and use File &rarr; Save As &rarr; Excel Workbook.</p>
         </div>
     </div>
 </div>
@@ -100,30 +132,74 @@
     private ImportPreview? _preview;
     private ImportResult? _result;
     private (int Materials, int Sales, int Expenses) _new;
-    private string? _fileName;
+    private string? _fileName, _error;
     private bool _busy, _doM = true, _doS = true, _doE = true;
 
     protected override async Task OnInitializedAsync() => await Prefs.EnsureLoadedAsync();
 
+    private async Task PickNativeAsync()
+    {
+        try
+        {
+            var file = await Platform.PickFileAsync("Choose your Excel file");
+            if (file is null) return;
+            await ProcessAsync(file.Name, file.Data);
+        }
+        catch (Exception ex)
+        {
+            _error = "Couldn't open the file picker: " + ex.Message;
+        }
+    }
+
     private async Task OnFile(InputFileChangeEventArgs e)
+    {
+        try
+        {
+            await using var stream = e.File.OpenReadStream(maxAllowedSize: 60 * 1024 * 1024);
+            using var ms = new MemoryStream();
+            await stream.CopyToAsync(ms);
+            await ProcessAsync(e.File.Name, ms.ToArray());
+        }
+        catch (Exception ex)
+        {
+            _error = "Couldn't read that file: " + ex.Message;
+        }
+    }
+
+    private async Task ProcessAsync(string name, byte[] bytes)
     {
         _result = null;
         _preview = null;
-        _fileName = e.File.Name;
+        _error = null;
+        _fileName = name;
         _busy = true;
+        StateHasChanged();
         try
         {
-            await using var stream = e.File.OpenReadStream(maxAllowedSize: 30 * 1024 * 1024);
-            using var ms = new MemoryStream();
-            await stream.CopyToAsync(ms);
-            _preview = await Importer.ParseAsync(ms.ToArray());
-            _new = await ImportTools.CountNewAsync(Factory, _preview);
-            _doM = _preview.Materials.Count > 0;
-            _doS = _preview.Sales.Count > 0;
-            _doE = _preview.Expenses.Count > 0;
+            if (bytes.Length < 4 || bytes[0] != 0x50 || bytes[1] != 0x4B)
+            {
+                var lower = (name ?? "").ToLowerInvariant();
+                _error = lower.EndsWith(".xls") || lower.EndsWith(".csv")
+                    ? "That is an older Excel or CSV file. Open it in Excel and use File > Save As > Excel Workbook (.xlsx), then choose it again."
+                    : "That doesn't look like an Excel workbook (.xlsx). Please choose your printing-business workbook.";
+                return;
+            }
+
+            var parsed = await Importer.ParseAsync(bytes);
+            _preview = parsed;
+            _new = await ImportTools.CountNewAsync(Factory, parsed);
+            _doM = parsed.Materials.Count > 0;
+            _doS = parsed.Sales.Count > 0;
+            _doE = parsed.Expenses.Count > 0;
         }
-        catch (Exception ex) { Snackbar.Add("Couldn't read that file: " + ex.Message, Severity.Error); }
-        finally { _busy = false; }
+        catch (Exception ex)
+        {
+            _error = "Couldn't read that file: " + ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
     }
 
     private async Task CommitAsync()
@@ -137,6 +213,27 @@
             Snackbar.Add("Import finished", Severity.Success);
         }
         catch (Exception ex) { Snackbar.Add("Import failed: " + ex.GetBaseException().Message, Severity.Error); }
+        finally { _busy = false; }
+    }
+
+    private async Task ExportAsync(bool toFolder)
+    {
+        _busy = true;
+        try
+        {
+            var bytes = await ExcelExport.BuildOriginalLayoutAsync(Factory, Prefs.Current.LowStockThreshold);
+            var name = "PrintShop-export-" + DateTime.Now.ToString("yyyyMMdd-HHmm", CultureInfo.InvariantCulture) + ".xlsx";
+            const string mime = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+            if (toFolder)
+            {
+                if (await Platform.SaveToDeviceAsync(name, bytes, mime)) Snackbar.Add("Excel file saved", Severity.Success);
+            }
+            else
+            {
+                await Platform.SaveFileAsync(name, bytes, mime);
+            }
+        }
+        catch (Exception ex) { Snackbar.Add("Couldn't export: " + ex.Message, Severity.Error); }
         finally { _busy = false; }
     }
 
