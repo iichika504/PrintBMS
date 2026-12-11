@@ -9,17 +9,13 @@ public interface IPlatformService
     string AppVersion { get; }
     string CacheDirectory { get; }
 
-    /// <summary>Share (Android share sheet) or download (browser).</summary>
     Task SaveFileAsync(string fileName, byte[] data, string mimeType);
-
-    /// <summary>Let the user choose where to save the file (folder picker). Returns false if cancelled.</summary>
     Task<bool> SaveToDeviceAsync(string fileName, byte[] data, string mimeType);
-
-    /// <summary>Android's own file picker (shows every file). Returns null when cancelled; always null in the browser.</summary>
     Task<PickedFile?> PickFileAsync(string title);
-
-    /// <summary>Adds a home-screen shortcut with your own name and a gradient icon (Android only).</summary>
     Task<(bool Ok, string Message)> CreateHomeShortcutAsync(string name, string color1, string color2, string style);
+
+    /// <summary>Shows a system notification tinted with your accent colour (Android only).</summary>
+    Task NotifyAsync(string title, string text, string colorHex);
 
     Task PrintAsync();
     Task<bool> InstallApkAsync(string apkPath);

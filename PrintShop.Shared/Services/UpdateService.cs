@@ -1,53 +1,161 @@
-﻿using System.Text.Json;
+using System.Globalization;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using Microsoft.EntityFrameworkCore;
+using PrintShop.Data;
 
 namespace PrintShop.Services;
 
 public sealed record UpdateInfo(string Version, string Notes, string ApkUrl, long Size);
 
-public class UpdateService(IPlatformService platform)
+public sealed class UpdateSettings
 {
-    // ▼▼ CHANGE THESE to the PUBLIC GitHub repository where you publish releases ▼▼
+    public string Owner { get; set; } = "";
+    public string Repo { get; set; } = "";
+    public bool Prerelease { get; set; } = true;
+}
+
+public sealed class UpdateNotified
+{
+    public string Version { get; set; } = "";
+}
+
+/// <summary>
+/// Looks through the recent GitHub releases (any branch, pre-releases optional) and picks the highest version that has an APK.
+/// The version is read from the tag, the release name or the APK file name.
+/// </summary>
+public class UpdateService(IPlatformService platform, IDbContextFactory<AppDbContext> factory)
+{
+    // defaults (can be changed in Settings > About without touching code)
     public const string Owner = "iichika504";
     public const string Repo = "PrintBMS";
+
+    private static readonly Regex VersionRx = new(@"(\d+)\.(\d+)(?:\.(\d+))?(?:\.(\d+))?", RegexOptions.Compiled);
 
     private static readonly HttpClient Http = new()
     {
         Timeout = TimeSpan.FromMinutes(10),
-        DefaultRequestHeaders = { { "User-Agent", "PrintShop-Updater" } }
+        DefaultRequestHeaders = { { "User-Agent", "PrintShop-Updater" }, { "Accept", "application/vnd.github+json" } }
     };
 
-    /// <summary>Set by the last check; the header bell uses it to show "Update available".</summary>
     public UpdateInfo? Available { get; private set; }
+    public string Diagnostics { get; private set; } = "";
+
+    public async Task<UpdateSettings> GetSettingsAsync()
+    {
+        var s = await JsonStore.LoadAsync<UpdateSettings>(factory, "update-settings");
+        if (string.IsNullOrWhiteSpace(s.Owner)) s.Owner = Owner;
+        if (string.IsNullOrWhiteSpace(s.Repo)) s.Repo = Repo;
+        return s;
+    }
+
+    public Task SaveSettingsAsync(UpdateSettings s) => JsonStore.SaveAsync(factory, "update-settings", s);
+
+    private static Version? ParseVersion(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return null;
+        var m = VersionRx.Match(text);
+        if (!m.Success) return null;
+        try
+        {
+            int G(int i) => m.Groups[i].Success ? int.Parse(m.Groups[i].Value, CultureInfo.InvariantCulture) : 0;
+            return new Version(G(1), G(2), G(3), G(4));
+        }
+        catch (Exception) { return null; }
+    }
+
+    private static string Str(JsonElement e, string name) =>
+        e.TryGetProperty(name, out var p) && p.ValueKind == JsonValueKind.String ? p.GetString() ?? "" : "";
+
+    private static bool Flag(JsonElement e, string name) =>
+        e.TryGetProperty(name, out var p) && p.ValueKind == JsonValueKind.True;
 
     public async Task<UpdateInfo?> CheckAsync(CancellationToken ct = default)
     {
-        using var resp = await Http.GetAsync($"https://api.github.com/repos/{Owner}/{Repo}/releases/latest", ct);
+        var cfg = await GetSettingsAsync();
+        var url = "https://api.github.com/repos/" + cfg.Owner.Trim() + "/" + cfg.Repo.Trim() + "/releases?per_page=30";
+
+        using var resp = await Http.GetAsync(url, ct);
         if (!resp.IsSuccessStatusCode)
-            throw new InvalidOperationException($"Update server answered {(int)resp.StatusCode}.");
+        {
+            var hint = (int)resp.StatusCode switch
+            {
+                404 => "Repository not found, or it is private. Check the owner and repo name in Settings > About.",
+                403 => "GitHub is limiting requests right now. Try again in a few minutes.",
+                _ => "The update server answered " + (int)resp.StatusCode + "."
+            };
+            Diagnostics = hint;
+            throw new InvalidOperationException(hint);
+        }
 
         using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync(ct));
-        var root = doc.RootElement;
+        var current = ParseVersion(platform.AppVersion) ?? new Version(0, 0, 0, 0);
 
-        var tag = (root.GetProperty("tag_name").GetString() ?? "").TrimStart('v', 'V');
-        if (!Version.TryParse(tag, out var latest) || !Version.TryParse(platform.AppVersion, out var current) || latest <= current)
+        var log = new List<string> { "Installed version: " + platform.AppVersion, "Looking in " + cfg.Owner + "/" + cfg.Repo };
+        UpdateInfo? best = null;
+        Version? bestVersion = null;
+
+        foreach (var rel in doc.RootElement.EnumerateArray())
         {
-            Available = null;
-            return null;
+            var tag = Str(rel, "tag_name");
+            var relName = Str(rel, "name");
+            var title = tag.Length > 0 ? tag : relName;
+
+            if (Flag(rel, "draft")) continue;
+            if (Flag(rel, "prerelease") && !cfg.Prerelease) { log.Add(title + ": skipped (pre-release, turned off)"); continue; }
+
+            string? apkUrl = null, apkName = null;
+            long apkSize = 0;
+            if (rel.TryGetProperty("assets", out var assets) && assets.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var a in assets.EnumerateArray())
+                {
+                    var n = Str(a, "name");
+                    if (!n.EndsWith(".apk", StringComparison.OrdinalIgnoreCase)) continue;
+                    var preferred = apkUrl is null || n.Contains("signed", StringComparison.OrdinalIgnoreCase);
+                    if (!preferred) continue;
+                    apkName = n;
+                    apkUrl = Str(a, "browser_download_url");
+                    apkSize = a.TryGetProperty("size", out var sz) && sz.TryGetInt64(out var v) ? v : 0;
+                }
+            }
+
+            if (apkUrl is null || apkUrl.Length == 0) { log.Add(title + ": skipped (no APK file attached)"); continue; }
+
+            var version = ParseVersion(tag) ?? ParseVersion(relName) ?? ParseVersion(apkName);
+            if (version is null) { log.Add(title + ": skipped (no version number in the tag, name or file name)"); continue; }
+
+            log.Add(title + ": APK " + apkName + " = version " + version.ToString(3));
+            if (bestVersion is null || version > bestVersion)
+            {
+                bestVersion = version;
+                best = new UpdateInfo(version.ToString(3), Str(rel, "body"), apkUrl, apkSize);
+            }
         }
 
-        var notes = root.TryGetProperty("body", out var body) ? body.GetString() ?? "" : "";
-        foreach (var asset in root.GetProperty("assets").EnumerateArray())
+        if (best is not null && bestVersion is not null && bestVersion > current)
         {
-            var name = asset.GetProperty("name").GetString() ?? "";
-            if (!name.EndsWith(".apk", StringComparison.OrdinalIgnoreCase)) continue;
-
-            Available = new UpdateInfo(latest.ToString(), notes,
-                asset.GetProperty("browser_download_url").GetString() ?? "", asset.GetProperty("size").GetInt64());
-            return Available;
+            log.Add("=> Update available: " + best.Version);
+            Available = best;
+            Diagnostics = string.Join("\n", log);
+            try { await NotifyOnceAsync(best); } catch (Exception) { /* a missing notification must never break the check */ }
+            return best;
         }
 
+        log.Add(best is null ? "=> No release with an APK was found." : "=> You already have the newest version (" + best.Version + ").");
         Available = null;
+        Diagnostics = string.Join("\n", log);
         return null;
+    }
+
+    private async Task NotifyOnceAsync(UpdateInfo info)
+    {
+        var done = await JsonStore.LoadAsync<UpdateNotified>(factory, "update-notified");
+        if (done.Version == info.Version) return;
+
+        var (color, _) = ThemeExtras.Colors(ThemeExtras.Current, new AppPreferences());
+        await platform.NotifyAsync("PrintShop " + info.Version + " is ready", "Open the app and tap Update to install it. Your data is kept.", color);
+        await JsonStore.SaveAsync(factory, "update-notified", new UpdateNotified { Version = info.Version });
     }
 
     public async Task<string> DownloadAsync(UpdateInfo info, IProgress<double>? progress = null, CancellationToken ct = default)
@@ -59,7 +167,7 @@ public class UpdateService(IPlatformService platform)
             try { File.Delete(old); } catch (IOException) { }
         }
 
-        var path = Path.Combine(dir, $"printshop-{info.Version}.apk");
+        var path = Path.Combine(dir, "printshop-" + info.Version + ".apk");
         using var resp = await Http.GetAsync(info.ApkUrl, HttpCompletionOption.ResponseHeadersRead, ct);
         resp.EnsureSuccessStatusCode();
         var total = resp.Content.Headers.ContentLength ?? info.Size;

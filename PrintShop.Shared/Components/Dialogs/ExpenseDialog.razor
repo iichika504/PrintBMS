@@ -5,69 +5,65 @@
 
 <MudDialog>
     <DialogContent>
-        <MudGrid Spacing="2">
-            <MudItem xs="12">
+        <div class="ps-dlg">
+
+            <div class="ps-dlg-sec">
+                <span class="ps-dlg-h">What</span>
                 <SuggestField Label="What did you buy?" Value="_m.Name" ValueChanged="OnNameChanged" Options="_names" ErrorText="@_nameError" />
-            </MudItem>
+                <div class="ps-dlg-row2 stack">
+                    <MudSelect T="string" @bind-Value="_m.ExpenseType" Label="Expense type" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                        <MudSelectItem T="string" Value="@("")">-</MudSelectItem>
+                        @foreach (var v in _expenseTypes) { <MudSelectItem T="string" Value="@v">@v</MudSelectItem> }
+                    </MudSelect>
+                    <MudDatePicker Label="Date" @bind-Date="DateValue" Variant="Variant.Outlined" Margin="Margin.Dense" Editable="true" DateFormat="dd MMM yyyy" />
+                </div>
+            </div>
 
-            <MudItem xs="12" sm="6">
-                <MudSelect T="string" @bind-Value="_m.ExpenseType" Label="Expense type" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
-                    <MudSelectItem T="string" Value="@("")">-</MudSelectItem>
-                    @foreach (var v in _expenseTypes) { <MudSelectItem T="string" Value="@v">@v</MudSelectItem> }
-                </MudSelect>
-            </MudItem>
-            <MudItem xs="12" sm="6">
-                <MudDatePicker Label="Date" @bind-Date="DateValue" Variant="Variant.Outlined" Margin="Margin.Dense" Editable="true" DateFormat="dd MMM yyyy" />
-            </MudItem>
+            <div class="ps-dlg-sec">
+                <span class="ps-dlg-h">Amount</span>
+                <div class="ps-dlg-row2">
+                    <MudNumericField T="int" @bind-Value="_m.Quantity" Label="Quantity" Variant="Variant.Outlined" Margin="Margin.Dense"
+                                     Immediate="true" Min="1" Error="@(_qtyError is not null)" ErrorText="@_qtyError" />
+                    <MudNumericField T="decimal" @bind-Value="_m.UnitCost" Label="Cost each" Variant="Variant.Outlined" Margin="Margin.Dense"
+                                     Immediate="true" Adornment="Adornment.Start" AdornmentText="@Prefs.Current.Currency"
+                                     Error="@(_costError is not null)" ErrorText="@_costError" />
+                </div>
 
-            <MudItem xs="6">
-                <MudNumericField T="int" @bind-Value="_m.Quantity" Label="Quantity" Variant="Variant.Outlined" Margin="Margin.Dense"
-                                 Immediate="true" Min="1" Error="@(_qtyError is not null)" ErrorText="@_qtyError" />
-            </MudItem>
-            <MudItem xs="6">
-                <MudNumericField T="decimal" @bind-Value="_m.UnitCost" Label="Cost each" Variant="Variant.Outlined" Margin="Margin.Dense"
-                                 Immediate="true" Adornment="Adornment.Start" AdornmentText="@Prefs.Current.Currency"
-                                 Error="@(_costError is not null)" ErrorText="@_costError" />
-            </MudItem>
-
-            <MudItem xs="12"><div class="ps-total"><span>Total</span><span>@Cur(_m.Quantity * _m.UnitCost)</span></div></MudItem>
-
-            @if (_m.Id == 0 && _match is not null)
-            {
-                <MudItem xs="12">
+                @if (_m.Id == 0 && _match is not null)
+                {
                     <div class="ps-hint">
                         <MudCheckBox T="bool" @bind-Value="_restock" Color="Color.Primary"
-                                     Label="@($"Add {Num(_m.Quantity * _match.PackQty)} pcs to {_match.Name} stock in Inventory")" />
+                                     Label="@($"Add {Num(_m.Quantity * _match.PackQty)} pcs to {_match.Name} stock")" />
                     </div>
-                </MudItem>
-            }
+                }
+            </div>
 
-            <MudItem xs="6" sm="4">
-                <MudSelect T="string" @bind-Value="_m.PaymentMode" Label="Payment mode" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
-                    <MudSelectItem T="string" Value="@("")">-</MudSelectItem>
-                    @foreach (var v in _modes) { <MudSelectItem T="string" Value="@v">@v</MudSelectItem> }
-                </MudSelect>
-            </MudItem>
-            <MudItem xs="6" sm="4">
-                <MudSelect T="string" @bind-Value="_m.PurchasedBy" Label="Purchased by" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
-                    <MudSelectItem T="string" Value="@("")">-</MudSelectItem>
-                    @foreach (var v in _buyers) { <MudSelectItem T="string" Value="@v">@v</MudSelectItem> }
-                </MudSelect>
-            </MudItem>
-            <MudItem xs="12" sm="4"><SuggestField Label="Supplier" @bind-Value="_m.Supplier" Options="_suppliers" /></MudItem>
-
-            <MudItem xs="12">
-                <MudTextField T="string" @bind-Value="_m.Remark" Label="Remark" Variant="Variant.Outlined" Margin="Margin.Dense" Lines="2" MaxLength="500" />
-            </MudItem>
-        </MudGrid>
+            <Disclosure Title="Payment and supplier" Summary="@Summary">
+                <div class="ps-dlg-sec">
+                    <div class="ps-dlg-row2">
+                        <MudSelect T="string" @bind-Value="_m.PaymentMode" Label="Payment mode" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                            <MudSelectItem T="string" Value="@("")">-</MudSelectItem>
+                            @foreach (var v in _modes) { <MudSelectItem T="string" Value="@v">@v</MudSelectItem> }
+                        </MudSelect>
+                        <MudSelect T="string" @bind-Value="_m.PurchasedBy" Label="Purchased by" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                            <MudSelectItem T="string" Value="@("")">-</MudSelectItem>
+                            @foreach (var v in _buyers) { <MudSelectItem T="string" Value="@v">@v</MudSelectItem> }
+                        </MudSelect>
+                    </div>
+                    <SuggestField Label="Supplier" @bind-Value="_m.Supplier" Options="_suppliers" />
+                    <MudTextField T="string" @bind-Value="_m.Remark" Label="Remark" Variant="Variant.Outlined" Margin="Margin.Dense" Lines="2" MaxLength="500" />
+                </div>
+            </Disclosure>
+        </div>
     </DialogContent>
     <DialogActions>
-        <MudButton OnClick="Cancel">Cancel</MudButton>
+        <div class="ps-dlg-total"><span>Total</span><b>@Cur(_m.Quantity * _m.UnitCost)</b></div>
+        <MudButton OnClick="Cancel" Disabled="_saving">Cancel</MudButton>
         @if (_m.Id == 0)
         {
-            <MudButton OnClick="@(() => SaveAsync(true))">Save &amp; new</MudButton>
+            <MudButton OnClick="@(() => SaveAsync(true))" Disabled="_saving">Save &amp; new</MudButton>
         }
-        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="@(() => SaveAsync(false))">Save</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="@(() => SaveAsync(false))" Disabled="_saving">Save</MudButton>
     </DialogActions>
 </MudDialog>
 
@@ -80,9 +76,11 @@
     private Expense _m = new();
     private List<MatInfo> _materials = new();
     private MatInfo? _match;
-    private bool _restock;
+    private bool _restock, _saving;
     private List<string> _names = new(), _suppliers = new(), _expenseTypes = new(), _modes = new(), _buyers = new();
     private string? _nameError, _qtyError, _costError;
+
+    private string Summary => string.Join(" \u00B7 ", new[] { _m.PaymentMode, _m.PurchasedBy, _m.Supplier }.Where(x => !string.IsNullOrWhiteSpace(x)));
 
     private DateTime? DateValue
     {
@@ -143,7 +141,8 @@
 
     private async Task SaveAsync(bool again)
     {
-        if (!Validate()) return;
+        if (_saving || !Validate()) return;
+        _saving = true;
         var isNew = _m.Id == 0;
         try
         {
@@ -165,13 +164,14 @@
                 if (material is not null) { material.InitialStock += entity.Quantity * material.PackQty; restocked = true; }
             }
 
-            await db.SaveChangesAsync();
+            await db.SaveChangesAsync();       // expense and stock update save together
             Snackbar.Add(isNew ? (restocked ? "Expense saved - stock updated" : "Expense saved") : "Expense updated", Severity.Success);
             MudDialog.Close(DialogResult.Ok(again ? "again" : "saved"));
         }
         catch (DbUpdateException ex)
         {
             Snackbar.Add("Could not save: " + ex.GetBaseException().Message, Severity.Error);
+            _saving = false;
         }
     }
 

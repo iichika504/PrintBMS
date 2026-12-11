@@ -1,4 +1,4 @@
-﻿using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 
 namespace PrintShop.Data.Entities;
@@ -77,6 +77,7 @@ public class Sale : EntityBase
     [MaxLength(60)] public string? Seller { get; set; }
     [MaxLength(60)] public string? ProductType { get; set; }
     [MaxLength(500)] public string? Remark { get; set; }
+    [MaxLength(40)] public string? ReceiptId { get; set; }   // groups the items of one receipt
 }
 
 /// <summary>EXPENSES sheet. Total is stamped automatically on save.</summary>

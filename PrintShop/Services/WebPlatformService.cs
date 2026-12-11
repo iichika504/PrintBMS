@@ -27,6 +27,8 @@ public sealed class WebPlatformService(IJSRuntime js) : IPlatformService
     public Task<(bool Ok, string Message)> CreateHomeShortcutAsync(string name, string color1, string color2, string style) =>
         Task.FromResult((false, "Home-screen shortcuts are only available in the Android app."));
 
+    public Task NotifyAsync(string title, string text, string colorHex) => Task.CompletedTask;
+
     public async Task PrintAsync() => await js.InvokeVoidAsync("psPrint");
 
     public Task<bool> InstallApkAsync(string apkPath) => Task.FromResult(false);

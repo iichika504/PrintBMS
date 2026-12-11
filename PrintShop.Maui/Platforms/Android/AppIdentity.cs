@@ -16,8 +16,19 @@ public static class AppIdentity
             if (label.Length > 24) label = label[..24];
             var context = Android.App.Application.Context;
 
-            try { Platform.CurrentActivity?.SetTaskDescription(new Android.App.ActivityManager.TaskDescription(label)); }
-            catch (Exception) { /* the recent-apps title is a bonus */ }
+            // TaskDescription is obsolete on Android 13 and later.
+            if (!OperatingSystem.IsAndroidVersionAtLeast(33))
+            {
+                try
+                {
+                    Platform.CurrentActivity?.SetTaskDescription(
+                        new Android.App.ActivityManager.TaskDescription(label));
+                }
+                catch (Exception)
+                {
+                    // The recent-apps title is optional.
+                }
+            }
 
             if (!OperatingSystem.IsAndroidVersionAtLeast(26))
                 return (false, "This Android version can't add custom shortcuts. Use your launcher's own rename option instead.");

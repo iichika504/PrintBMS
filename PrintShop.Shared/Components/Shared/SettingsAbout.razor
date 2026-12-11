@@ -1,64 +1,97 @@
-﻿@inject IPlatformService Platform
+@inject IPlatformService Platform
 @inject UpdateService Updates
 @inject ISnackbar Snackbar
-@using System.Text
 
 <div class="ps-dash" style="margin-top:0">
-    <div class="ps-card ps-s8">
-        <div class="ps-card-head"><b>About PrintShop</b><span class="ps-cell-sub">Version @Platform.AppVersion</span></div>
+    <div class="ps-s8 ps-stack">
+        <div class="ps-card">
+            <div class="ps-card-head"><b>About PrintShop</b><span class="ps-cell-sub">Version @Platform.AppVersion</span></div>
 
-        @if (!Platform.IsNative)
-        {
-            <p class="ps-help">You're using the web version. It updates whenever the server is updated, so there's nothing to install here.</p>
-        }
-        else
-        {
-            <p class="ps-help">
-                Your data lives on this device and is <b>kept</b> when the app updates. Updates download from your release page,
-                then Android asks you to confirm the install.
-            </p>
-
-            <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Rounded.Refresh"
-                       OnClick="CheckAsync" Disabled="_busy">Check for updates</MudButton>
-
-            @if (_busy && _info is null)
+            @if (!Platform.IsNative)
             {
-                <div style="margin-top:12px"><MudProgressLinear Indeterminate="true" Color="Color.Primary" /></div>
+                <p class="ps-help">You're using the web version. It updates whenever the server is updated, so there's nothing to install here.</p>
             }
-
-            @if (_message is not null)
+            else
             {
-                <div class="ps-hint" style="margin-top:12px">@_message</div>
+                <p class="ps-help">Your data lives on this device and is <b>kept</b> when the app updates. Updates download from your GitHub releases, then Android asks you to confirm the install.</p>
+
+                <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Rounded.Refresh"
+                           OnClick="CheckAsync" Disabled="_busy">Check for updates</MudButton>
+
+                @if (_busy && _info is null)
+                {
+                    <div style="margin-top:12px"><MudProgressLinear Indeterminate="true" Color="Color.Primary" /></div>
+                }
+                @if (_message is not null)
+                {
+                    <div class="ps-hint" style="margin-top:12px">@_message</div>
+                }
+                @if (_info is not null)
+                {
+                    <div class="ps-card" style="margin-top:12px">
+                        <div class="ps-card-head"><b>Version @_info.Version is available</b><span class="ps-cell-sub">@Size(_info.Size)</span></div>
+                        @if (!string.IsNullOrWhiteSpace(_info.Notes))
+                        {
+                            <p class="ps-help" style="white-space:pre-line">@_info.Notes</p>
+                        }
+                        @if (_downloading)
+                        {
+                            <MudProgressLinear Value="@(_progress * 100)" Color="Color.Primary" />
+                        }
+                        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Rounded.SystemUpdate"
+                                   OnClick="InstallAsync" Disabled="_busy">Download &amp; install</MudButton>
+                    </div>
+                }
             }
+        </div>
 
-            @if (_info is not null)
+        @if (Platform.IsNative)
+        {
+            <div class="ps-card">
+                <div class="ps-card-head"><b>Where updates come from</b><span class="ps-cell-sub">GitHub releases</span></div>
+                <MudGrid Spacing="2">
+                    <MudItem xs="12" sm="6"><MudTextField T="string" @bind-Value="_owner" Label="GitHub owner" Variant="Variant.Outlined" Margin="Margin.Dense" MaxLength="60" /></MudItem>
+                    <MudItem xs="12" sm="6"><MudTextField T="string" @bind-Value="_repo" Label="Repository" Variant="Variant.Outlined" Margin="Margin.Dense" MaxLength="80" /></MudItem>
+                </MudGrid>
+                <MudSwitch T="bool" @bind-Value="_pre" Color="Color.Primary" Label="Include pre-releases" />
+                <p class="ps-help" style="margin:6px 0 0">Every recent release is checked, whichever branch it was built from. The release needs an .apk file attached, and a version number in its tag (v1.2.0), name or file name (PrintShop-1.2.0.apk).</p>
+                <div class="ps-form-actions">
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveSettingsAsync">Save and check</MudButton>
+                </div>
+            </div>
+
+            @if (!string.IsNullOrWhiteSpace(Updates.Diagnostics))
             {
-                <div class="ps-card" style="margin-top:12px">
-                    <div class="ps-card-head"><b>Version @_info.Version is available</b><span class="ps-cell-sub">@Size(_info.Size)</span></div>
-                    @if (!string.IsNullOrWhiteSpace(_info.Notes))
-                    {
-                        <p class="ps-help" style="white-space:pre-line">@_info.Notes</p>
-                    }
-                    @if (_downloading)
-                    {
-                        <MudProgressLinear Value="@(_progress * 100)" Color="Color.Primary" />
-                    }
-                    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Rounded.SystemUpdate"
-                               OnClick="InstallAsync" Disabled="_busy" Class="mt-2">Download &amp; install</MudButton>
+                <div class="ps-card">
+                    <div class="ps-card-head"><b>What was checked</b></div>
+                    <span class="ps-code" style="white-space:pre-wrap">@Updates.Diagnostics</span>
                 </div>
             }
         }
-        <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Rounded.BugReport" OnClick="ShareLogAsync">Share diagnostic log</MudButton>
     </div>
 </div>
 
 @code {
     private UpdateInfo? _info;
     private string? _message;
-    private bool _busy, _downloading;
+    private string _owner = "", _repo = "";
+    private bool _busy, _downloading, _pre = true;
     private double _progress;
 
-    protected override void OnInitialized() => _info = Updates.Available;
+    protected override async Task OnInitializedAsync()
+    {
+        _info = Updates.Available;
+        var s = await Updates.GetSettingsAsync();
+        _owner = s.Owner;
+        _repo = s.Repo;
+        _pre = s.Prerelease;
+    }
+
+    private async Task SaveSettingsAsync()
+    {
+        await Updates.SaveSettingsAsync(new UpdateSettings { Owner = (_owner ?? "").Trim(), Repo = (_repo ?? "").Trim(), Prerelease = _pre });
+        await CheckAsync();
+    }
 
     private async Task CheckAsync()
     {
@@ -67,11 +100,11 @@
         try
         {
             _info = await Updates.CheckAsync();
-            if (_info is null) _message = $"You're up to date (version {Platform.AppVersion}).";
+            if (_info is null) _message = "You're up to date (version " + Platform.AppVersion + "). See below for what was checked.";
         }
         catch (Exception ex)
         {
-            _message = "Couldn't check for updates: " + ex.Message + " (are you online?)";
+            _message = "Couldn't check for updates: " + ex.Message;
         }
         finally
         {
@@ -98,7 +131,7 @@
 
             var launched = await Updates.InstallAsync(path);
             if (!launched)
-                Snackbar.Add("Allow “Install unknown apps” for PrintShop in the screen that just opened, come back and tap Install again.", Severity.Warning);
+                Snackbar.Add("Allow \"Install unknown apps\" for PrintShop in the screen that just opened, come back and tap Install again.", Severity.Warning);
         }
         catch (Exception ex)
         {
@@ -109,13 +142,7 @@
             _busy = false;
             _downloading = false;
         }
-
-    }
-    private Task ShareLogAsync()
-    {
-        var log = CrashLog.ReadAll();
-        return Platform.SaveFileAsync("printshop-log.txt", Encoding.UTF8.GetBytes(log.Length == 0 ? "No errors recorded." : log), "text/plain");
     }
 
-    private static string Size(long bytes) => bytes <= 0 ? "" : $"{bytes / 1048576.0:0.#} MB";
+    private static string Size(long bytes) => bytes <= 0 ? "" : (bytes / 1048576.0).ToString("0.#") + " MB";
 }

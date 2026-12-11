@@ -1,0 +1,24 @@
+<div class="@Css">
+    <button type="button" class="ps-disc-h" @onclick="Toggle" aria-expanded="@(_open ? "true" : "false")">
+        <span class="ps-disc-t">@Title</span>
+        <span class="ps-disc-s">@Summary</span>
+        <MudIcon Icon="@(_open ? Icons.Material.Rounded.ExpandLess : Icons.Material.Rounded.ExpandMore)" Size="Size.Small" />
+    </button>
+    @if (_open)
+    {
+        <div class="ps-disc-b">@ChildContent</div>
+    }
+</div>
+
+@code {
+    [Parameter] public string Title { get; set; } = "";
+    [Parameter] public string? Summary { get; set; }
+    [Parameter] public bool StartOpen { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    private bool _open;
+    private string Css => _open ? "ps-disc is-open" : "ps-disc";
+
+    protected override void OnInitialized() => _open = StartOpen;
+    private void Toggle() => _open = !_open;
+}

@@ -221,11 +221,11 @@ else
 
     private async Task OpenAsync(Sale? source)
     {
-        var parameters = new DialogParameters<SaleDialog>();
+        var parameters = new DialogParameters<SaleReceiptDialog>();
         parameters.Add(x => x.Source, source);
 
-        var options = new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseOnEscapeKey = true };
-        var dialog = await Dialogs.ShowAsync<SaleDialog>(source is null ? "New sale" : "Edit sale", parameters, options);
+        var options = new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true, CloseOnEscapeKey = true };
+        var dialog = await Dialogs.ShowAsync<SaleReceiptDialog>(source is null ? "New sale" : "Edit sale", parameters, options);
         var result = await dialog.Result;
         if (result is not { Canceled: false } r) return;
 

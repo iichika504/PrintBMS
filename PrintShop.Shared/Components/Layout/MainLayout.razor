@@ -267,29 +267,31 @@ else
             </aside>
         }
 
-        <Sheet @bind-Open="_moreOpen" Title="More">
-            <div class="ps-sheet-grid">
+        @if (_moreOpen)
+        {
+            <div class="ps-pop-backdrop" @onclick="CloseAll"></div>
+            <div class="ps-more-pop" role="menu" aria-label="More">
                 @foreach (var item in MoreItems)
                 {
-                    <a class="@(CurrentPath.StartsWith(item.Href, StringComparison.OrdinalIgnoreCase) ? "ps-tile is-current" : "ps-tile")" href="@item.Href" @onclick="CloseAll">
-                        <span class="ps-tile-ico"><MudIcon Icon="@item.Icon" /></span>
-                        <span>@item.Title</span>
+                    <a class="@(CurrentPath.StartsWith(item.Href, StringComparison.OrdinalIgnoreCase) ? "ps-more-item is-current" : "ps-more-item")" href="@item.Href" @onclick="CloseAll">
+                        <MudIcon Icon="@item.Icon" Size="Size.Small" /><span>@item.Title</span>
                     </a>
                 }
             </div>
-        </Sheet>
+        }
 
-        <Sheet @bind-Open="_quickOpen" Title="Quick add">
-            <div class="ps-sheet-grid">
+        @if (_quickOpen)
+        {
+            <div class="ps-pop-backdrop" @onclick="CloseAll"></div>
+            <div class="ps-more-pop is-fab" role="menu" aria-label="Quick add">
                 @foreach (var q in Quick)
                 {
-                    <a class="ps-tile" href="@q.Href" @onclick="CloseAll">
-                        <span class="ps-tile-ico"><MudIcon Icon="@q.Icon" /></span>
-                        <span>@q.Title</span>
+                    <a class="ps-more-item" href="@q.Href" @onclick="CloseAll">
+                        <MudIcon Icon="@q.Icon" Size="Size.Small" /><span>@q.Title</span>
                     </a>
                 }
             </div>
-        </Sheet>
+        }
     </div>
 }
 
@@ -370,6 +372,7 @@ else
             var c = "ps-shell nd-" + n.Desktop + " nt-" + n.Tablet + " np-" + n.Phone;
             if (_collapsed) c += " is-collapsed";
             if (ShowFab) c += " fab-on";
+            c += " bs-" + n.BarStyle + " bl-" + n.BarLabels;
             return c;
         }
     }

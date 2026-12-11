@@ -1,0 +1,354 @@
+@inject IDbContextFactory<AppDbContext> Factory
+@inject LookupService Lookups
+@inject SettingsService Prefs
+@inject IDialogService Dialogs
+@inject ISnackbar Snackbar
+
+<MudDialog>
+    <DialogContent>
+        <div class="ps-dlg">
+
+            <div class="ps-dlg-sec">
+                <div class="ps-dlg-row2 stack">
+                    <SuggestField Label="Customer (blank = walk-in)" @bind-Value="_common.CustomerName" Options="_customers" />
+                    <MudDatePicker Label="Date" @bind-Date="DateValue" Variant="Variant.Outlined" Margin="Margin.Dense" Editable="true" DateFormat="dd MMM yyyy" />
+                </div>
+                <div class="ps-seg-group is-full">
+                    <button type="button" class="@(_common.Status == PaymentStatus.Paid ? "ps-seg is-on" : "ps-seg")" @onclick="@(() => SetStatus(PaymentStatus.Paid))">Paid</button>
+                    <button type="button" class="@(_common.Status == PaymentStatus.NotPaid ? "ps-seg is-on" : "ps-seg")" @onclick="@(() => SetStatus(PaymentStatus.NotPaid))">Not paid</button>
+                </div>
+            </div>
+
+            <div class="ps-dlg-sec">
+                <div class="ps-dlg-h-row">
+                    <span class="ps-dlg-h">Items (@_lines.Count)</span>
+                    <button type="button" class="ps-add-btn" @onclick="AddBlank" disabled="@(_lines.Count >= MaxLines)">
+                        <MudIcon Icon="@Icons.Material.Rounded.Add" Size="Size.Small" />Add item
+                    </button>
+                </div>
+
+                @if (_quick.Count > 0)
+                {
+                    <div class="ps-quick">
+                        @foreach (var p in _quick)
+                        {
+                            <button type="button" class="ps-chipbtn" @onclick="@(() => AddFromPrice(p))">@p.Name &middot; @Cur(p.Price)</button>
+                        }
+                    </div>
+                }
+
+                <div class="ps-lines">
+                    @for (var i = 0; i < _lines.Count; i++)
+                    {
+                        var line = _lines[i];
+                        var number = i + 1;
+                        <div class="ps-li" @key="line">
+                            <div class="ps-li-name">
+                                <span class="ps-lnum">@number</span>
+                                <SuggestField Label="Item" Value="@line.Name" ValueChanged="NameChanged(line)" Options="_labels" />
+                            </div>
+                            <div class="ps-li-qty"><QtyStepper @bind-Value="line.Qty" /></div>
+                            <div class="ps-li-price">
+                                <MudNumericField T="decimal" @bind-Value="line.Price" Label="Price" Variant="Variant.Outlined" Margin="Margin.Dense" Immediate="true"
+                                                 Adornment="Adornment.Start" AdornmentText="@Prefs.Current.Currency" />
+                            </div>
+                            <div class="ps-li-sum">@Cur(line.Qty * line.Price)</div>
+                            <div class="ps-li-del">
+                                <MudIconButton Icon="@Icons.Material.Rounded.Close" Size="Size.Small" OnClick="@(() => Remove(line))" aria-label="Remove item" />
+                            </div>
+                        </div>
+                    }
+                </div>
+
+                <button type="button" class="ps-add-line" @onclick="AddBlank" disabled="@(_lines.Count >= MaxLines)">
+                    <MudIcon Icon="@Icons.Material.Rounded.Add" Size="Size.Small" />Add another item
+                </button>
+
+                @if (_error is not null) { <div class="ps-hint ps-hint-err">@_error</div> }
+            </div>
+
+            <Disclosure Title="Payment details" Summary="@Summary">
+                <div class="ps-dlg-sec">
+                    <div class="ps-dlg-row2">
+                        <MudSelect T="string" @bind-Value="_common.PaymentMode" Label="Payment mode" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                            <MudSelectItem T="string" Value="@("")">-</MudSelectItem>
+                            @foreach (var v in _modes) { <MudSelectItem T="string" Value="@v">@v</MudSelectItem> }
+                        </MudSelect>
+                        <MudSelect T="string" @bind-Value="_common.Seller" Label="Seller" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                            <MudSelectItem T="string" Value="@("")">-</MudSelectItem>
+                            @foreach (var v in _sellers) { <MudSelectItem T="string" Value="@v">@v</MudSelectItem> }
+                        </MudSelect>
+                    </div>
+                    <MudSelect T="string" @bind-Value="_common.ProductType" Label="Product type" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                        <MudSelectItem T="string" Value="@("")">-</MudSelectItem>
+                        @foreach (var v in _types) { <MudSelectItem T="string" Value="@v">@v</MudSelectItem> }
+                    </MudSelect>
+                    <MudTextField T="string" @bind-Value="_common.Remark" Label="Remark" Variant="Variant.Outlined" Margin="Margin.Dense" Lines="2" MaxLength="500" />
+                    @if (Source is not null)
+                    {
+                        <MudButton Variant="Variant.Text" Color="Color.Error" StartIcon="@Icons.Material.Rounded.DeleteOutline" OnClick="DeleteAsync" Disabled="_saving">
+                            @(_originalIds.Count > 1 ? "Delete receipt" : "Delete sale")
+                        </MudButton>
+                    }
+                </div>
+            </Disclosure>
+        </div>
+    </DialogContent>
+    <DialogActions>
+        <div class="ps-dlg-total"><span>Total</span><b>@Cur(Total)</b></div>
+        <MudButton OnClick="Cancel" Disabled="_saving">Cancel</MudButton>
+        @if (Source is null)
+        {
+            <MudButton OnClick="@(() => SaveAsync(true))" Disabled="_saving">Save &amp; new</MudButton>
+        }
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="@(() => SaveAsync(false))" Disabled="_saving">Save</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] public IMudDialogInstance MudDialog { get; set; } = default!;
+    [Parameter] public Sale? Source { get; set; }
+
+    private const int MaxLines = 50;
+
+    private sealed class Line
+    {
+        public int Id { get; set; }
+        public string Name { get; set; } = "";
+        public int Qty { get; set; } = 1;
+        public decimal Price { get; set; }
+    }
+
+    private readonly List<Line> _lines = new();
+    private readonly HashSet<int> _originalIds = new();
+    private List<ServicePrice> _prices = new(), _quick = new();
+    private List<string> _labels = new(), _customers = new(), _modes = new(), _sellers = new(), _types = new();
+    private Sale _common = new();
+    private string? _receiptId, _error;
+    private bool _saving;
+
+    private decimal Total => _lines.Where(l => !string.IsNullOrWhiteSpace(l.Name)).Sum(l => l.Qty * l.Price);
+
+    private string Summary => string.Join(" \u00B7 ",
+        new[] { _common.PaymentMode, _common.Seller, _common.ProductType }.Where(x => !string.IsNullOrWhiteSpace(x)));
+
+    private DateTime? DateValue
+    {
+        get => _common.Date;
+        set => _common.Date = (value ?? DateTime.Today).Date;
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Prefs.EnsureLoadedAsync();
+        var modes = await Lookups.ValuesAsync(LookupGroups.PaymentMode);
+        var sellers = await Lookups.ValuesAsync(LookupGroups.Seller);
+        var types = await Lookups.ValuesAsync(LookupGroups.ProductType);
+
+        await using var db = await Factory.CreateDbContextAsync();
+        _prices = await db.ServicePrices.AsNoTracking().Where(p => p.IsActive).OrderBy(p => p.SortOrder).ThenBy(p => p.Name).ToListAsync();
+
+        var recent = await db.Sales.AsNoTracking().OrderByDescending(s => s.Date).ThenByDescending(s => s.Id).Take(400)
+            .Select(s => new { s.CustomerName, s.OrderName }).ToListAsync();
+        _customers = recent.Select(r => r.CustomerName).Where(c => c != "WALK-IN").Distinct(StringComparer.OrdinalIgnoreCase).Take(100).ToList();
+        _labels = _prices.Select(p => p.Label()).Concat(recent.Select(r => r.OrderName)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+
+        // most-used services first
+        var counts = recent.GroupBy(r => r.OrderName, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.Count(), StringComparer.OrdinalIgnoreCase);
+        _quick = _prices
+            .OrderByDescending(p => counts.TryGetValue(p.Label(), out var c) ? c : 0)
+            .ThenBy(p => p.SortOrder)
+            .Take(8).ToList();
+
+        if (Source is not null)
+        {
+            List<Sale> group;
+            if (!string.IsNullOrEmpty(Source.ReceiptId))
+            {
+                _receiptId = Source.ReceiptId;
+                group = await db.Sales.AsNoTracking().Where(s => s.ReceiptId == Source.ReceiptId).OrderBy(s => s.Id).ToListAsync();
+                if (group.Count == 0) group.Add(Source);
+            }
+            else
+            {
+                group = new List<Sale> { Source };
+            }
+
+            var first = group[0];
+            _common = new Sale
+            {
+                CustomerName = first.CustomerName == "WALK-IN" ? "" : first.CustomerName,
+                Date = first.Date, Status = first.Status, PaymentMode = first.PaymentMode,
+                Seller = first.Seller, ProductType = first.ProductType, Remark = first.Remark
+            };
+            foreach (var s in group)
+            {
+                _lines.Add(new Line { Id = s.Id, Name = s.OrderName, Qty = s.Quantity, Price = s.UnitPrice });
+                _originalIds.Add(s.Id);
+            }
+        }
+        else
+        {
+            _common.PaymentMode = modes.FirstOrDefault();
+            _common.Seller = sellers.FirstOrDefault();
+            _common.ProductType = types.FirstOrDefault();
+            _lines.Add(new Line());
+        }
+
+        _modes = FormHelp.With(modes, _common.PaymentMode);
+        _sellers = FormHelp.With(sellers, _common.Seller);
+        _types = FormHelp.With(types, _common.ProductType);
+    }
+
+    private void SetStatus(PaymentStatus s) => _common.Status = s;
+
+    private void AddBlank()
+    {
+        if (_lines.Count < MaxLines) _lines.Add(new Line());
+    }
+
+    private void AddFromPrice(ServicePrice p)
+    {
+        var label = p.Label();
+        var same = _lines.FirstOrDefault(l => string.Equals(l.Name, label, StringComparison.OrdinalIgnoreCase));
+        if (same is not null) { same.Qty = Math.Min(9999, same.Qty + 1); return; }
+
+        var blank = _lines.FirstOrDefault(l => string.IsNullOrWhiteSpace(l.Name) && l.Price == 0);
+        if (blank is not null) { blank.Name = label; blank.Price = p.Price; blank.Qty = 1; return; }
+
+        if (_lines.Count < MaxLines) _lines.Add(new Line { Name = label, Price = p.Price, Qty = 1 });
+    }
+
+    private EventCallback<string?> NameChanged(Line line) =>
+        EventCallback.Factory.Create<string?>(this, v => OnName(line, v));
+
+    private void OnName(Line line, string? value)
+    {
+        line.Name = value ?? "";
+        var match = _prices.FirstOrDefault(p => string.Equals(p.Label(), line.Name, StringComparison.OrdinalIgnoreCase));
+        if (match is not null && line.Price == 0) line.Price = match.Price;
+    }
+
+    private void Remove(Line line)
+    {
+        _lines.Remove(line);
+        if (_lines.Count == 0) _lines.Add(new Line());
+    }
+
+    private bool Validate()
+    {
+        var filled = _lines.Select((line, idx) => (Line: line, Number: idx + 1))
+            .Where(x => !string.IsNullOrWhiteSpace(x.Line.Name)).ToList();
+
+        if (filled.Count == 0) { _error = "Add at least one item."; return false; }
+
+        foreach (var item in filled)
+        {
+            if (item.Line.Qty < 1 || item.Line.Qty > 9999) { _error = "Item " + item.Number + ": quantity must be between 1 and 9,999."; return false; }
+            if (item.Line.Price < 0 || item.Line.Price > 100_000_000m) { _error = "Item " + item.Number + ": please check the price."; return false; }
+        }
+        _error = null;
+        return true;
+    }
+
+    private static async Task<string> NewReceiptIdAsync(AppDbContext db)
+    {
+        for (var attempt = 0; attempt < 5; attempt++)
+        {
+            var id = "R" + DateTime.Now.ToString("yyMMdd") + "-" + Guid.NewGuid().ToString("N")[..4].ToUpperInvariant();
+            if (!await db.Sales.AnyAsync(s => s.ReceiptId == id)) return id;
+        }
+        return "R" + DateTime.Now.ToString("yyMMdd") + "-" + Guid.NewGuid().ToString("N")[..10].ToUpperInvariant();
+    }
+
+    private void Apply(Sale s, Line l, string? receipt)
+    {
+        s.CustomerName = string.IsNullOrWhiteSpace(_common.CustomerName) ? "WALK-IN" : _common.CustomerName.Trim();
+        s.OrderName = l.Name.Trim();
+        s.Quantity = Math.Clamp(l.Qty, 1, 9999);
+        s.UnitPrice = Math.Round(l.Price, 2);
+        s.Status = _common.Status;
+        s.PaymentMode = FormHelp.N(_common.PaymentMode);
+        s.Date = _common.Date.Date;
+        s.Seller = FormHelp.N(_common.Seller);
+        s.ProductType = FormHelp.N(_common.ProductType);
+        s.Remark = FormHelp.N(_common.Remark);
+        s.ReceiptId = receipt;
+    }
+
+    private async Task SaveAsync(bool again)
+    {
+        if (_saving || !Validate()) return;
+        _saving = true;
+        try
+        {
+            var valid = _lines.Where(l => !string.IsNullOrWhiteSpace(l.Name)).ToList();
+            await using var db = await Factory.CreateDbContextAsync();
+            var receipt = valid.Count > 1 ? (_receiptId ?? await NewReceiptIdAsync(db)) : null;
+
+            if (Source is null)
+            {
+                foreach (var l in valid)
+                {
+                    var s = new Sale();
+                    Apply(s, l, receipt);
+                    db.Sales.Add(s);
+                }
+            }
+            else
+            {
+                var existing = await db.Sales.Where(s => _originalIds.Contains(s.Id)).ToListAsync();
+                foreach (var l in valid)
+                {
+                    var found = l.Id > 0 ? existing.FirstOrDefault(e => e.Id == l.Id) : null;
+                    if (found is not null) Apply(found, l, receipt);
+                    else { var s = new Sale(); Apply(s, l, receipt); db.Sales.Add(s); }
+                }
+                var keep = valid.Where(l => l.Id > 0).Select(l => l.Id).ToHashSet();
+                foreach (var gone in existing.Where(e => !keep.Contains(e.Id))) db.Sales.Remove(gone);
+            }
+
+            await db.SaveChangesAsync();      // one transaction: every item saves, or none do
+            Snackbar.Add(valid.Count > 1 ? "Receipt saved - " + valid.Count + " items" : "Sale saved", Severity.Success);
+            MudDialog.Close(DialogResult.Ok(again ? "again" : "saved"));
+        }
+        catch (DbUpdateException ex)
+        {
+            Snackbar.Add("Could not save: " + ex.GetBaseException().Message, Severity.Error);
+            _saving = false;
+        }
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (_saving || _originalIds.Count == 0) return;
+
+        var parameters = new DialogParameters<ConfirmDialog>();
+        parameters.Add(x => x.Message, _originalIds.Count > 1
+            ? "Delete this receipt and all " + _originalIds.Count + " items? This cannot be undone."
+            : "Delete this sale? This cannot be undone.");
+        var dialog = await Dialogs.ShowAsync<ConfirmDialog>("Delete", parameters, new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true });
+        var answer = await dialog.Result;
+        if (answer is not { Canceled: false }) return;
+
+        _saving = true;
+        try
+        {
+            await using var db = await Factory.CreateDbContextAsync();
+            var rows = await db.Sales.Where(s => _originalIds.Contains(s.Id)).ToListAsync();
+            db.Sales.RemoveRange(rows);
+            await db.SaveChangesAsync();
+            Snackbar.Add("Deleted", Severity.Success);
+            MudDialog.Close(DialogResult.Ok("deleted"));
+        }
+        catch (DbUpdateException ex)
+        {
+            Snackbar.Add("Could not delete: " + ex.GetBaseException().Message, Severity.Error);
+            _saving = false;
+        }
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+    private string Cur(decimal d) => FormHelp.Cur(Prefs.Current.Currency, d);
+}

@@ -53,6 +53,26 @@
     </div>
 
     <div class="ps-card">
+        <div class="ps-card-head"><b>Bottom bar style</b><span class="ps-cell-sub">Used wherever the bottom bar is shown</span></div>
+        <div class="ps-opts">
+            @foreach (var o in BarOptions)
+            {
+                <button type="button" class="@Cls(S.BarStyle == o.Key)" @onclick="@(() => SetAsync(n => n.BarStyle = o.Key))">
+                    <span class="ps-opt-pic ps-pic-@o.Key"></span>
+                    <b>@o.Name</b>
+                    @if (o.Rec) { <span class="ps-opt-rec">Recommended</span> }
+                    <small>@o.Help</small>
+                </button>
+            }
+        </div>
+        <div class="ps-cell-sub" style="margin:14px 0 6px">Buttons show</div>
+        <div class="ps-seg-group">
+            <button type="button" class="@(S.BarLabels == "text" ? "ps-seg is-on" : "ps-seg")" @onclick="@(() => SetAsync(n => n.BarLabels = "text"))">Icons and text</button>
+            <button type="button" class="@(S.BarLabels == "icons" ? "ps-seg is-on" : "ps-seg")" @onclick="@(() => SetAsync(n => n.BarLabels = "icons"))">Icons only</button>
+        </div>
+    </div>
+
+    <div class="ps-card">
         <div class="ps-card-head"><b>Quick-add button</b><span class="ps-cell-sub">The round + button on phones and tablets</span></div>
         <div class="ps-seg-group">
             <button type="button" class="@(S.ShowFab ? "ps-seg is-on" : "ps-seg")" @onclick="@(() => SetAsync(n => n.ShowFab = true))">Show</button>
@@ -92,6 +112,13 @@
         new Opt("top", "Top tabs", "Scrollable tabs under the header."),
     ];
 
+    private static readonly Opt[] BarOptions =
+    [
+        new Opt("bar", "Standard", "Full-width bar attached to the bottom edge.", true),
+        new Opt("compact", "Compact", "A shorter bar that leaves more room for your work."),
+        new Opt("pill", "Floating pill", "A rounded bar that floats above the content."),
+    ];
+
     private NavSettings S => LayoutPrefs.Current;
 
     private static string Cls(bool on) => on ? "ps-opt is-on" : "ps-opt";
@@ -112,6 +139,8 @@
         n.Tablet = "drawer";
         n.Phone = "bottom";
         n.ShowFab = true;
+        n.BarStyle = "bar";
+        n.BarLabels = "text";
     });
 
     public void Dispose() => LayoutPrefs.Changed -= OnChanged;

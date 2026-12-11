@@ -37,5 +37,5 @@ public sealed class WebPlatformService(IJSRuntime js) : IPlatformService
 
     public Task<PickedFile?> PickFileAsync(string title) => Task.FromResult<PickedFile?>(null);
 
-    
+    public Task NotifyAsync(string title, string text, string colorHex) => Task.CompletedTask;
 }

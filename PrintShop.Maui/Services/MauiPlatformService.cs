@@ -46,6 +46,9 @@ public sealed class MauiPlatformService : IPlatformService
     public Task<(bool Ok, string Message)> CreateHomeShortcutAsync(string name, string color1, string color2, string style) =>
         AppIdentity.PinAsync(name, color1, color2, style);
 
+    public Task NotifyAsync(string title, string text, string colorHex) =>
+        AndroidNotifier.ShowAsync(title, text, colorHex);
+
     public Task PrintAsync() => Task.CompletedTask;
 
     public Task<bool> InstallApkAsync(string apkPath) => Task.FromResult(ApkInstaller.Install(apkPath));

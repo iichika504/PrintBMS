@@ -5,45 +5,59 @@
 
 <MudDialog>
     <DialogContent>
-        <MudGrid Spacing="2">
-            <MudItem xs="12">
+        <div class="ps-dlg">
+
+            <div class="ps-dlg-sec">
+                <span class="ps-dlg-h">Item</span>
                 <MudTextField T="string" @bind-Value="_m.Name" Label="Material name" Variant="Variant.Outlined" Margin="Margin.Dense"
                               MaxLength="200" Immediate="true" Error="@(_nameError is not null)" ErrorText="@_nameError" />
-            </MudItem>
-            <MudItem xs="12" sm="6"><SuggestField Label="Category" @bind-Value="_m.Category" Options="_categories" /></MudItem>
-            <MudItem xs="12" sm="6"><SuggestField Label="Type" @bind-Value="_m.Type" Options="_types" /></MudItem>
-            <MudItem xs="12" sm="6"><SuggestField Label="Size" @bind-Value="_m.Size" Options="_sizes" /></MudItem>
-            <MudItem xs="12" sm="6"><SuggestField Label="Brand" @bind-Value="_m.Brand" Options="_brands" /></MudItem>
+                <div class="ps-dlg-row2 stack">
+                    <SuggestField Label="Category" @bind-Value="_m.Category" Options="_categories" />
+                    <SuggestField Label="Type" @bind-Value="_m.Type" Options="_types" />
+                </div>
+                <div class="ps-dlg-row2 stack">
+                    <SuggestField Label="Size" @bind-Value="_m.Size" Options="_sizes" />
+                    <SuggestField Label="Brand" @bind-Value="_m.Brand" Options="_brands" />
+                </div>
+            </div>
 
-            <MudItem xs="12" sm="6">
-                <MudNumericField T="decimal" @bind-Value="_m.PackQty" Label="Quantity per pack" Variant="Variant.Outlined" Margin="Margin.Dense"
-                                 Immediate="true" Error="@(_qtyError is not null)" ErrorText="@_qtyError" />
-            </MudItem>
-            <MudItem xs="12" sm="6">
-                <MudNumericField T="decimal" @bind-Value="_m.PackPrice" Label="Pack price" Variant="Variant.Outlined" Margin="Margin.Dense"
-                                 Immediate="true" Adornment="Adornment.Start" AdornmentText="@Prefs.Current.Currency"
-                                 Error="@(_priceError is not null)" ErrorText="@_priceError" />
-            </MudItem>
-            <MudItem xs="12"><MudText Typo="Typo.caption" Color="Color.Secondary">Price per piece: @PerPieceText</MudText></MudItem>
+            <div class="ps-dlg-sec">
+                <span class="ps-dlg-h">Pack and price</span>
+                <div class="ps-dlg-row2">
+                    <MudNumericField T="decimal" @bind-Value="_m.PackQty" Label="Pieces per pack" Variant="Variant.Outlined" Margin="Margin.Dense"
+                                     Immediate="true" Error="@(_qtyError is not null)" ErrorText="@_qtyError" />
+                    <MudNumericField T="decimal" @bind-Value="_m.PackPrice" Label="Pack price" Variant="Variant.Outlined" Margin="Margin.Dense"
+                                     Immediate="true" Adornment="Adornment.Start" AdornmentText="@Prefs.Current.Currency"
+                                     Error="@(_priceError is not null)" ErrorText="@_priceError" />
+                </div>
+                <div><span class="ps-pill-info">Price per piece &middot; @PerPieceText</span></div>
+            </div>
 
-            <MudItem xs="12" sm="6">
-                <MudNumericField T="decimal" @bind-Value="_m.InitialStock" Label="Initial stock" Variant="Variant.Outlined" Margin="Margin.Dense"
-                                 Immediate="true" Error="@(_stockError is not null)" ErrorText="@_stockError" />
-            </MudItem>
-            <MudItem xs="12" sm="6">
-                <MudNumericField T="decimal" @bind-Value="_m.UsedStock" Label="Used stock" Variant="Variant.Outlined" Margin="Margin.Dense" Immediate="true" />
-            </MudItem>
-            <MudItem xs="12"><MudText Typo="Typo.caption" Color="Color.Secondary">Remaining: @RemainingText</MudText></MudItem>
+            <div class="ps-dlg-sec">
+                <span class="ps-dlg-h">Stock</span>
+                <div class="ps-dlg-row2">
+                    <MudNumericField T="decimal" @bind-Value="_m.InitialStock" Label="Total received" Variant="Variant.Outlined" Margin="Margin.Dense"
+                                     Immediate="true" Error="@(_stockError is not null)" ErrorText="@_stockError" />
+                    <MudNumericField T="decimal" @bind-Value="_m.UsedStock" Label="Used" Variant="Variant.Outlined" Margin="Margin.Dense" Immediate="true" />
+                </div>
+                <div class="ps-quick">
+                    <span class="@LevelClass">Remaining @RemainingText &middot; @LevelText</span>
+                    <button type="button" class="ps-chipbtn" @onclick="@(() => AddPacks(1))" disabled="@(_m.PackQty <= 0)">+1 pack</button>
+                    <button type="button" class="ps-chipbtn" @onclick="@(() => AddPacks(5))" disabled="@(_m.PackQty <= 0)">+5 packs</button>
+                </div>
+            </div>
 
-            <MudItem xs="12" sm="6"><SuggestField Label="Where you purchased" @bind-Value="_m.WhereBought" Options="_sources" /></MudItem>
-            <MudItem xs="12" sm="6">
-                <MudTextField T="string" @bind-Value="_m.SupplierLink" Label="Supplier / link" Variant="Variant.Outlined" Margin="Margin.Dense" MaxLength="300" />
-            </MudItem>
-        </MudGrid>
+            <Disclosure Title="Source and notes" Summary="@SourceSummary">
+                <div class="ps-dlg-sec">
+                    <SuggestField Label="Where you purchased" @bind-Value="_m.WhereBought" Options="_sources" />
+                    <MudTextField T="string" @bind-Value="_m.SupplierLink" Label="Supplier / link" Variant="Variant.Outlined" Margin="Margin.Dense" MaxLength="300" />
+                </div>
+            </Disclosure>
+        </div>
     </DialogContent>
     <DialogActions>
-        <MudButton OnClick="Cancel">Cancel</MudButton>
-        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="SaveAsync">Save</MudButton>
+        <MudButton OnClick="Cancel" Disabled="_saving">Cancel</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="SaveAsync" Disabled="_saving">Save</MudButton>
     </DialogActions>
 </MudDialog>
 
@@ -54,10 +68,16 @@
     private Material _m = new();
     private List<string> _categories = new(), _types = new(), _sizes = new(), _brands = new(), _sources = new();
     private string? _nameError, _qtyError, _priceError, _stockError;
+    private bool _saving;
 
-    private string PerPieceText => _m.PackQty > 0
-        ? Prefs.Current.Currency + _m.PricePerPiece.ToString("0.00##", System.Globalization.CultureInfo.InvariantCulture) : "-";
-    private string RemainingText => _m.Remaining.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+    private static readonly System.Globalization.CultureInfo Inv = System.Globalization.CultureInfo.InvariantCulture;
+
+    private string PerPieceText => _m.PackQty > 0 ? Prefs.Current.Currency + _m.PricePerPiece.ToString("0.00##", Inv) : "-";
+    private string RemainingText => _m.Remaining.ToString("0.##", Inv);
+    private StockLevel Level => _m.GetLevel(Prefs.Current.LowStockThreshold);
+    private string LevelText => Level == StockLevel.Out ? "NO STOCK" : Level == StockLevel.Low ? "LOW" : "OK";
+    private string LevelClass => Level == StockLevel.Out ? "ps-badge ps-badge-out" : Level == StockLevel.Low ? "ps-badge ps-badge-low" : "ps-badge ps-badge-ok";
+    private string SourceSummary => string.Join(" \u00B7 ", new[] { _m.WhereBought }.Where(x => !string.IsNullOrWhiteSpace(x)));
 
     protected override async Task OnInitializedAsync()
     {
@@ -74,6 +94,11 @@
         _brands = FormHelp.Merge(Enumerable.Empty<string>(), used.Select(x => x.Brand));
     }
 
+    private void AddPacks(int packs)
+    {
+        if (_m.PackQty > 0) _m.InitialStock += packs * _m.PackQty;
+    }
+
     private bool Validate()
     {
         _nameError = string.IsNullOrWhiteSpace(_m.Name) ? "Name is required" : null;
@@ -85,7 +110,8 @@
 
     private async Task SaveAsync()
     {
-        if (!Validate()) return;
+        if (_saving || !Validate()) return;
+        _saving = true;
         var isNew = _m.Id == 0;
         try
         {
@@ -106,6 +132,7 @@
         catch (DbUpdateException ex)
         {
             Snackbar.Add("Could not save: " + ex.GetBaseException().Message, Severity.Error);
+            _saving = false;
         }
     }
 
