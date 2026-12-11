@@ -1,0 +1,98 @@
+@page "/account"
+@implements IDisposable
+@inject AuthService Auth
+@inject ISnackbar Snackbar
+
+<PageTitle>My account</PageTitle>
+<PageHeader Title="My account" Subtitle="@(Auth.Current is null ? "" : "Signed in as " + Auth.Current.Username)" />
+
+@if (Auth.Current is { } me)
+{
+    <div class="ps-stack">
+        @if (me.MustChangePassword)
+        {
+            <div class="ps-hint ps-hint-err">Your superadmin reset your password. Enter the temporary password below and choose a new one to continue.</div>
+        }
+
+        <div class="ps-card">
+            <div class="ps-card-head"><b>Profile</b><span class="ps-badge @(me.IsSuperAdmin ? "ps-badge-ok" : "ps-badge-low")">@(me.IsSuperAdmin ? "SUPERADMIN" : "CASHIER")</span></div>
+            <div class="ps-addrow">
+                <MudTextField T="string" @bind-Value="_name" Label="Your name" Variant="Variant.Outlined" Margin="Margin.Dense" MaxLength="60" />
+                <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="SaveNameAsync" Disabled="_busy">Save</MudButton>
+            </div>
+            <span class="ps-cell-sub">Username: @me.Username (can't be changed)</span>
+        </div>
+
+        <div class="ps-card">
+            <div class="ps-card-head"><b>Change password</b></div>
+            <div class="ps-stack">
+                <MudTextField T="string" @bind-Value="_current" Label="@(me.MustChangePassword ? "Temporary password" : "Current password")" InputType="InputType.Password"
+                              Variant="Variant.Outlined" Margin="Margin.Dense" MaxLength="128" />
+                <MudTextField T="string" @bind-Value="_next" Label="New password" InputType="InputType.Password" Variant="Variant.Outlined"
+                              Margin="Margin.Dense" MaxLength="128" HelperText="At least 8 characters" />
+                <MudTextField T="string" @bind-Value="_confirm" Label="Confirm new password" InputType="InputType.Password" Variant="Variant.Outlined"
+                              Margin="Margin.Dense" MaxLength="128" />
+                @if (_error is not null) { <div class="ps-hint ps-hint-err" role="alert">@_error</div> }
+                <div class="ps-form-actions" style="margin-top:0">
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="ChangePasswordAsync" Disabled="_busy">Change password</MudButton>
+                </div>
+            </div>
+            <p class="ps-help" style="margin:8px 0 0">Changing your password signs you out of your other devices.</p>
+        </div>
+
+        <div class="ps-card">
+            <div class="ps-card-head"><b>Session</b></div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+                <MudButton Variant="Variant.Outlined" Color="Color.Error" StartIcon="@Icons.Material.Rounded.Logout" OnClick="SignOutAsync">Sign out</MudButton>
+                @if (me.IsSuperAdmin)
+                {
+                    <MudButton Href="/admin" Variant="Variant.Text" Color="Color.Primary">Team &amp; access</MudButton>
+                }
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private string _name = "", _current = "", _next = "", _confirm = "";
+    private string? _error;
+    private bool _busy;
+
+    protected override void OnInitialized()
+    {
+        _name = Auth.Current?.DisplayName ?? "";
+        Auth.Changed += OnChanged;
+    }
+
+    private void OnChanged() => _ = InvokeAsync(StateHasChanged);
+
+    private async Task SaveNameAsync()
+    {
+        _busy = true;
+        var r = await Auth.UpdateDisplayNameAsync(_name);
+        Snackbar.Add(r.Ok ? "Name saved" : r.Error ?? "Couldn't save", r.Ok ? Severity.Success : Severity.Warning);
+        _busy = false;
+    }
+
+    private async Task ChangePasswordAsync()
+    {
+        _error = null;
+        if (_next != _confirm) { _error = "The two new passwords don't match."; return; }
+        _busy = true;
+        try
+        {
+            var r = await Auth.ChangePasswordAsync(_current, _next);
+            if (r.Ok)
+            {
+                _current = ""; _next = ""; _confirm = "";
+                Snackbar.Add("Password changed", Severity.Success);
+            }
+            else _error = r.Error;
+        }
+        finally { _busy = false; }
+    }
+
+    private Task SignOutAsync() => Auth.SignOutAsync();
+
+    public void Dispose() => Auth.Changed -= OnChanged;
+}

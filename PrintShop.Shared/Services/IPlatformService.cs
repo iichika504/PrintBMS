@@ -17,6 +17,12 @@ public interface IPlatformService
     /// <summary>Shows a system notification tinted with your accent colour (Android only).</summary>
     Task NotifyAsync(string title, string text, string colorHex);
 
+    /// <summary>Small secrets (the sign-in token): Android Keystore in the app, the browser's local storage on the web.</summary>
+    Task<string?> GetSecureAsync(string key);
+    Task SetSecureAsync(string key, string value);
+    Task RemoveSecureAsync(string key);
+    Task CopyTextAsync(string text);
+
     Task PrintAsync();
     Task<bool> InstallApkAsync(string apkPath);
 }

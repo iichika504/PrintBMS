@@ -1,0 +1,113 @@
+@inherits LayoutComponentBase
+@implements IDisposable
+@inject AuthService Auth
+@inject SettingsService Prefs
+@inject NavigationManager Nav
+
+@if (!Auth.IsReady)
+{
+    <div class="ps-auth-boot" aria-busy="true"><i></i></div>
+}
+else if (!Auth.IsSignedIn)
+{
+    @Providers
+    <AuthScreen NeedsSetup="_needsSetup" />
+}
+else if (!Auth.CanAccess(CurrentPath) || (Auth.Current!.MustChangePassword && CurrentPath != "/account"))
+{
+    @Providers
+    <div class="ps-auth">
+        <div class="ps-auth-card">
+            <div class="ps-auth-brand">
+                <span class="ps-logo-box">@Initial</span>
+                <div class="ps-auth-name"><b>@Prefs.Current.BusinessName</b><small>@Auth.Current!.DisplayName</small></div>
+            </div>
+            <h2 style="margin:0;font-size:1.125rem">@(Auth.Current.MustChangePassword ? "Choose a new password first" : "This section isn't available to you")</h2>
+            <p class="ps-help" style="margin:0">
+                @(Auth.Current.MustChangePassword
+                    ? "Your superadmin reset your password. Set a new one to continue."
+                    : "Your superadmin has turned this part of the app off for your account.")
+            </p>
+            <MudButton Href="@(Auth.Current.MustChangePassword ? "/account" : Auth.FirstAllowedPath())" Variant="Variant.Filled" Color="Color.Primary" FullWidth="true">
+                @(Auth.Current.MustChangePassword ? "Change password" : "Go back")
+            </MudButton>
+            <MudButton OnClick="SignOutAsync" Variant="Variant.Text" FullWidth="true">Sign out</MudButton>
+        </div>
+    </div>
+}
+else
+{
+    <style>@((MarkupString)Auth.NavCss())</style>
+    @Body
+}
+
+@code {
+    private MudTheme _theme = new();
+    private bool _needsSetup, _started;
+
+    private string CurrentPath => AppModules.Normalize("/" + Nav.ToBaseRelativePath(Nav.Uri));
+    private string Initial => string.IsNullOrWhiteSpace(Prefs.Current.BusinessName) ? "P" : Prefs.Current.BusinessName.Trim()[..1].ToUpperInvariant();
+
+    private RenderFragment Providers => @<text>
+        <MudThemeProvider Theme="_theme" IsDarkMode="Prefs.Current.DarkMode" />
+        <MudPopoverProvider />
+        <MudSnackbarProvider />
+        <ThemeStyle />
+    </text>;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Prefs.EnsureLoadedAsync();
+        _theme = BuildTheme();
+        Prefs.Changed += OnPrefsChanged;
+        Auth.Changed += OnAuthChanged;
+        Nav.LocationChanged += OnLocationChanged;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_started)
+        {
+            _started = true;
+            await Auth.InitializeAsync();          // needs the browser, so it runs after the first render
+            _needsSetup = await Auth.NeedsSetupAsync();
+            StateHasChanged();
+            return;
+        }
+
+        if (!Auth.IsSignedIn) return;
+        var path = CurrentPath;
+        if (Auth.Current!.MustChangePassword && path != "/account") Nav.NavigateTo("/account", replace: true);
+        else if (path == "/" && !Auth.CanAccess("/")) Nav.NavigateTo(Auth.FirstAllowedPath(), replace: true);
+    }
+
+    private MudTheme BuildTheme()
+    {
+        var p = Prefs.Current;
+        return new MudTheme
+        {
+            PaletteLight = new PaletteLight { Primary = p.Primary, Secondary = p.Secondary },
+            PaletteDark = new PaletteDark { Primary = p.Primary, Secondary = p.Secondary, Background = "#0B1115", Surface = "#121A20" }
+        };
+    }
+
+    private void OnPrefsChanged() => _ = InvokeAsync(() => { _theme = BuildTheme(); StateHasChanged(); });
+
+    private void OnAuthChanged()
+    {
+        if (Auth.IsSignedIn) _needsSetup = false;
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e) =>
+        _ = InvokeAsync(async () => { await Auth.RefreshAsync(); StateHasChanged(); });
+
+    private Task SignOutAsync() => Auth.SignOutAsync();
+
+    public void Dispose()
+    {
+        Prefs.Changed -= OnPrefsChanged;
+        Auth.Changed -= OnAuthChanged;
+        Nav.LocationChanged -= OnLocationChanged;
+    }
+}

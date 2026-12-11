@@ -87,6 +87,17 @@ else
                     </div>
                 }
 
+                @if (MatOpCost > 0)
+                {
+                    <div class="ps-opsmat">
+                        <div class="ps-cell-sub">Added by the materials you use</div>
+                        @foreach (var l in _mats.Where(l => l.MaterialId > 0 && MatOpsUnit(l.MaterialId) > 0))
+                        {
+                            <div class="ps-sum"><span>@_matById[l.MaterialId].Name <span class="ps-cell-sub">@l.Qty.ToString("0.##", CultureInfo.InvariantCulture) &times; @PerPc(MatOpsUnit(l.MaterialId))</span></span><span>@Prefs.Money(l.Qty * MatOpsUnit(l.MaterialId))</span></div>
+                        }
+                    </div>
+                }
+
                 <div class="ps-sum"><span>Operation cost</span><b>@Prefs.Money(OpCost)</b></div>
             </div>
 
@@ -210,7 +221,10 @@ else
 
     private decimal Unit(int materialId) => _matById.TryGetValue(materialId, out var m) ? m.PricePerPiece : 0;
     private decimal MatCost => _mats.Sum(l => l.Qty * Unit(l.MaterialId));
-    private decimal OpCost => _ops.Sum(o => o.Amount);
+    private decimal ManualOpCost => _ops.Sum(o => o.Amount);
+    private decimal MatOpsUnit(int materialId) => _matById.TryGetValue(materialId, out var m) ? m.OpsCostPerPiece : 0;
+    private decimal MatOpCost => _mats.Sum(l => l.Qty * MatOpsUnit(l.MaterialId));
+    private decimal OpCost => ManualOpCost + MatOpCost;
     private decimal LaborCost => _rate * (_hours + _minutes / 60m);
     private decimal Total => MatCost + OpCost + LaborCost;
     private decimal Sell => Total * (1 + _profit / 100m);

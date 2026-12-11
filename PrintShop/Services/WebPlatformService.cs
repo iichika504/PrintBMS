@@ -29,6 +29,30 @@ public sealed class WebPlatformService(IJSRuntime js) : IPlatformService
 
     public Task NotifyAsync(string title, string text, string colorHex) => Task.CompletedTask;
 
+    public async Task<string?> GetSecureAsync(string key)
+    {
+        try { return await js.InvokeAsync<string?>("localStorage.getItem", "ps." + key); }
+        catch (Exception) { return null; }
+    }
+
+    public async Task SetSecureAsync(string key, string value)
+    {
+        try { await js.InvokeVoidAsync("localStorage.setItem", "ps." + key, value); }
+        catch (Exception) { /* storage blocked: the person just signs in again next time */ }
+    }
+
+    public async Task RemoveSecureAsync(string key)
+    {
+        try { await js.InvokeVoidAsync("localStorage.removeItem", "ps." + key); }
+        catch (Exception) { /* nothing to remove */ }
+    }
+
+    public async Task CopyTextAsync(string text)
+    {
+        try { await js.InvokeVoidAsync("navigator.clipboard.writeText", text); }
+        catch (Exception) { /* clipboard blocked by the browser */ }
+    }
+
     public async Task PrintAsync() => await js.InvokeVoidAsync("psPrint");
 
     public Task<bool> InstallApkAsync(string apkPath) => Task.FromResult(false);

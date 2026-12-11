@@ -1,0 +1,180 @@
+@inject AuthService Auth
+@inject SettingsService Prefs
+
+<div class="ps-auth">
+    <div class="ps-auth-card">
+        <div class="ps-auth-brand">
+            <span class="ps-logo-box">@Initial</span>
+            <div class="ps-auth-name"><b>@Prefs.Current.BusinessName</b><small>@Subtitle</small></div>
+        </div>
+
+        @if (!NeedsSetup && Auth.Access.AllowSignUp)
+        {
+            <div class="ps-seg-group is-full">
+                <button type="button" class="@(_mode == Mode.SignIn ? "ps-seg is-on" : "ps-seg")" @onclick="@(() => Switch(Mode.SignIn))">Sign in</button>
+                <button type="button" class="@(_mode == Mode.SignUp ? "ps-seg is-on" : "ps-seg")" @onclick="@(() => Switch(Mode.SignUp))">Create account</button>
+            </div>
+        }
+
+        <div class="ps-auth-form">
+            @if (Active == Mode.Setup)
+            {
+                <p class="ps-help" style="margin:0">Welcome! Create the owner account. As superadmin you control the team, the passkeys and which modules cashiers can use.</p>
+                @if (Auth.SetupKeyRequired)
+                {
+                    <MudTextField T="string" @bind-Value="_setupKey" Label="Setup key" Variant="Variant.Outlined" Margin="Margin.Dense" Immediate="true" />
+                    <p class="ps-help" style="margin:0">@Auth.SetupHelp()</p>
+                }
+            }
+            else if (Active == Mode.SignUp)
+            {
+                <p class="ps-help" style="margin:0">Enter the one-time passkey your superadmin gave you.</p>
+                <MudTextField T="string" Value="_passkey" ValueChanged="OnPasskey" Label="Passkey" Placeholder="XXXX-XXXX-XXXX-XXXX"
+                              Variant="Variant.Outlined" Margin="Margin.Dense" Immediate="true" MaxLength="19" Class="ps-passkey" />
+            }
+
+            @if (Active != Mode.SignIn)
+            {
+                <MudTextField T="string" @bind-Value="_display" Label="Your name" Variant="Variant.Outlined" Margin="Margin.Dense" MaxLength="60" />
+            }
+
+            <MudTextField T="string" @bind-Value="_username" Label="Username" Variant="Variant.Outlined" Margin="Margin.Dense"
+                          MaxLength="30" UserAttributes="AcUser" OnKeyDown="OnKey" />
+
+            <MudTextField T="string" @bind-Value="_password" Label="Password" Variant="Variant.Outlined" Margin="Margin.Dense" Immediate="true"
+                          InputType="@(_show ? InputType.Text : InputType.Password)" Adornment="Adornment.End"
+                          AdornmentIcon="@(_show ? Icons.Material.Rounded.VisibilityOff : Icons.Material.Rounded.Visibility)"
+                          OnAdornmentClick="ToggleShow" AdornmentAriaLabel="Show or hide password" MaxLength="128"
+                          UserAttributes="@(Active == Mode.SignIn ? AcCurrent : AcNew)" OnKeyDown="OnKey" />
+
+            @if (Active != Mode.SignIn)
+            {
+                <div class="ps-strength" aria-hidden="true">
+                    @for (var i = 1; i <= 4; i++)
+                    {
+                        <i class="@(Strength(_password) >= i ? "on s" + Strength(_password) : "")"></i>
+                    }
+                </div>
+                <MudTextField T="string" @bind-Value="_confirm" Label="Confirm password" Variant="Variant.Outlined" Margin="Margin.Dense"
+                              InputType="@(_show ? InputType.Text : InputType.Password)" MaxLength="128" UserAttributes="AcNew" OnKeyDown="OnKey" />
+            }
+
+            @if (Active != Mode.Setup)
+            {
+                <MudCheckBox T="bool" @bind-Value="_remember" Color="Color.Primary" Label="Keep me signed in on this device" />
+            }
+
+            @if (_error is not null)
+            {
+                <div class="ps-hint ps-hint-err" role="alert">@_error</div>
+            }
+
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" Size="Size.Large" OnClick="SubmitAsync" Disabled="_busy">
+                @(_busy ? "Please wait..." : ButtonText)
+            </MudButton>
+
+            <p class="ps-help" style="margin:0;text-align:center">@Footer</p>
+        </div>
+    </div>
+</div>
+
+@code {
+    private enum Mode { SignIn, SignUp, Setup }
+
+    private static readonly Dictionary<string, object> AcUser = new() { ["autocomplete"] = "username" };
+    private static readonly Dictionary<string, object> AcCurrent = new() { ["autocomplete"] = "current-password" };
+    private static readonly Dictionary<string, object> AcNew = new() { ["autocomplete"] = "new-password" };
+
+    [Parameter] public bool NeedsSetup { get; set; }
+
+    private Mode _mode = Mode.SignIn;
+    private string _username = "", _display = "", _password = "", _confirm = "", _passkey = "", _setupKey = "";
+    private string? _error;
+    private bool _busy, _show, _remember = true;
+
+    private Mode Active => NeedsSetup ? Mode.Setup : _mode;
+    private string Initial => string.IsNullOrWhiteSpace(Prefs.Current.BusinessName) ? "P" : Prefs.Current.BusinessName.Trim()[..1].ToUpperInvariant();
+
+    private string Subtitle => Active switch
+    {
+        Mode.Setup => "First-time setup",
+        Mode.SignUp => "Create your account",
+        _ => "Sign in to continue"
+    };
+
+    private string ButtonText => Active switch
+    {
+        Mode.Setup => "Create owner account",
+        Mode.SignUp => "Create account",
+        _ => "Sign in"
+    };
+
+    private string Footer => Active switch
+    {
+        Mode.Setup => "You can add cashiers later with one-time passkeys.",
+        Mode.SignUp => "Each passkey works once. Ask your superadmin for a new one if it doesn't work.",
+        _ => "Forgot your password? Ask your superadmin to reset it."
+    };
+
+    private void Switch(Mode m) { _mode = m; _error = null; }
+    private void ToggleShow() => _show = !_show;
+
+    private void OnPasskey(string? value)
+    {
+        var clean = new string((value ?? "").ToUpperInvariant().Where(char.IsLetterOrDigit).Take(16).ToArray());
+        _passkey = string.Join("-", Enumerable.Range(0, (clean.Length + 3) / 4)
+            .Select(i => clean.Substring(i * 4, Math.Min(4, clean.Length - i * 4))));
+    }
+
+    private static int Strength(string? p)
+    {
+        if (string.IsNullOrEmpty(p)) return 0;
+        var s = 0;
+        if (p.Length >= 8) s++;
+        if (p.Length >= 12) s++;
+        if (p.Any(char.IsDigit) && p.Any(char.IsLetter)) s++;
+        if (p.Any(c => !char.IsLetterOrDigit(c)) || (p.Any(char.IsUpper) && p.Any(char.IsLower))) s++;
+        return Math.Max(1, s);
+    }
+
+    private async Task OnKey(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") await SubmitAsync();
+    }
+
+    private async Task SubmitAsync()
+    {
+        if (_busy) return;
+        _error = null;
+        _busy = true;
+        try
+        {
+            AuthResult result;
+            switch (Active)
+            {
+                case Mode.Setup:
+                    if (_password != _confirm) { _error = "The two passwords don't match."; return; }
+                    result = await Auth.SetupSuperAdminAsync(_setupKey, _username, _display, _password);
+                    break;
+                case Mode.SignUp:
+                    if (_password != _confirm) { _error = "The two passwords don't match."; return; }
+                    result = await Auth.SignUpAsync(_passkey, _username, _display, _password, _remember);
+                    break;
+                default:
+                    result = await Auth.SignInAsync(_username, _password, _remember);
+                    break;
+            }
+
+            if (!result.Ok) _error = result.Error;
+            else { _password = ""; _confirm = ""; _passkey = ""; }
+        }
+        catch (Exception ex)
+        {
+            _error = "Something went wrong: " + ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

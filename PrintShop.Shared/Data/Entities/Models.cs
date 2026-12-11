@@ -55,6 +55,7 @@ public class Material : EntityBase
     public decimal UsedStock { get; set; }
     [MaxLength(80)] public string? WhereBought { get; set; }   // WYP
     [MaxLength(300)] public string? SupplierLink { get; set; }
+    public decimal OpsCostPerPiece { get; set; }   // operations cost added to a costing for every piece used
 
     [NotMapped] public decimal PricePerPiece => PackQty > 0 ? Math.Round(PackPrice / PackQty, 4) : 0;
     [NotMapped] public decimal Remaining => InitialStock - UsedStock;

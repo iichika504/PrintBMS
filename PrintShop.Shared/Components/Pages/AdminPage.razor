@@ -1,0 +1,317 @@
+@page "/admin"
+@using System.Globalization
+@inject AuthService Auth
+@inject IPlatformService Platform
+@inject ISnackbar Snackbar
+
+<PageTitle>Team &amp; access</PageTitle>
+<PageHeader Title="Team &amp; access" Subtitle="Accounts, passkeys and the modules cashiers can use" />
+
+@if (!Auth.IsSuperAdmin)
+{
+    <div class="ps-hint ps-hint-err">Only a superadmin can open this page.</div>
+}
+else
+{
+    <div class="ps-tabs" role="tablist">
+        @foreach (var t in Tabs)
+        {
+            <button type="button" role="tab" class="@(_tab == t.Key ? "ps-tab is-on" : "ps-tab")" @onclick="@(() => _tab = t.Key)">
+                <MudIcon Icon="@t.Icon" Size="Size.Small" />@t.Title
+            </button>
+        }
+    </div>
+
+    @switch (_tab)
+    {
+        case "users":
+            <div class="ps-card">
+                <div class="ps-card-head"><b>Accounts</b><span class="ps-cell-sub">@_users.Count total</span></div>
+                @foreach (var u in _users)
+                {
+                    <div class="@(u.IsActive ? "ps-urow" : "ps-urow is-off")">
+                        <span class="ps-uav">@Initials(u.DisplayName)</span>
+                        <div class="ps-cell-main">
+                            <b>@u.DisplayName @if (u.Id == Auth.Current?.Id) { <span class="ps-cell-sub">(you)</span> }</b>
+                            <span class="ps-cell-sub">@u.Username &middot; @LastSeen(u)</span>
+                        </div>
+                        <span class="@(u.Role == Roles.SuperAdmin ? "ps-badge ps-badge-ok" : "ps-badge ps-badge-low")">@(u.Role == Roles.SuperAdmin ? "SUPERADMIN" : "CASHIER")</span>
+                        @if (!u.IsActive) { <span class="ps-badge ps-badge-out">OFF</span> }
+                        else if (u.IsLocked) { <span class="ps-badge ps-badge-low">LOCKED</span> }
+                        <MudMenu Icon="@Icons.Material.Rounded.MoreVert" AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight" Dense="true">
+                            <MudMenuItem OnClick="@(() => ToggleUserAsync(u))" Disabled="@(u.Id == Auth.Current?.Id)">@(u.IsActive ? "Turn off account" : "Turn on account")</MudMenuItem>
+                            <MudMenuItem OnClick="@(() => BeginReset(u))">Reset password</MudMenuItem>
+                            <MudMenuItem OnClick="@(() => SignOutUserAsync(u))">Sign out everywhere</MudMenuItem>
+                        </MudMenu>
+                    </div>
+                }
+            </div>
+
+            @if (_resetUser is not null)
+            {
+                <div class="ps-card" style="margin-top:12px">
+                    <div class="ps-card-head"><b>Reset password for @_resetUser.Username</b></div>
+                    <p class="ps-help">Give the person this temporary password. They choose a new one when they sign in, and they are signed out of every device now.</p>
+                    <div class="ps-addrow">
+                        <MudTextField T="string" @bind-Value="_resetPw" Label="Temporary password" Variant="Variant.Outlined" Margin="Margin.Dense" Immediate="true" />
+                        <MudButton Variant="Variant.Outlined" OnClick="GeneratePw">Generate</MudButton>
+                    </div>
+                    <div class="ps-form-actions">
+                        <MudButton OnClick="@(() => _resetUser = null)">Cancel</MudButton>
+                        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveResetAsync" Disabled="_busy">Save password</MudButton>
+                    </div>
+                </div>
+            }
+            break;
+
+        case "keys":
+            <div class="ps-card">
+                <div class="ps-card-head"><b>Create a one-time passkey</b><span class="ps-cell-sub">Give it to the person who is joining</span></div>
+                <MudTextField T="string" @bind-Value="_pkNote" Label="Who is it for? (optional)" Variant="Variant.Outlined" Margin="Margin.Dense" MaxLength="120" />
+                <div class="ps-cell-sub" style="margin:12px 0 6px">Role</div>
+                <div class="ps-seg-group">
+                    <button type="button" class="@(_pkRole == Roles.Cashier ? "ps-seg is-on" : "ps-seg")" @onclick="@(() => _pkRole = Roles.Cashier)">Cashier</button>
+                    <button type="button" class="@(_pkRole == Roles.SuperAdmin ? "ps-seg is-on" : "ps-seg")" @onclick="@(() => _pkRole = Roles.SuperAdmin)">Superadmin</button>
+                </div>
+                <div class="ps-cell-sub" style="margin:12px 0 6px">Valid for</div>
+                <div class="ps-seg-group">
+                    @foreach (var d in new[] { 1, 7, 30, 0 })
+                    {
+                        <button type="button" class="@(_pkDays == d ? "ps-seg is-on" : "ps-seg")" @onclick="@(() => _pkDays = d)">@(d == 0 ? "No expiry" : d + (d == 1 ? " day" : " days"))</button>
+                    }
+                </div>
+                @if (_pkRole == Roles.SuperAdmin)
+                {
+                    <div class="ps-hint" style="margin-top:12px">A superadmin passkey creates an account with full control. Only give it to someone you trust completely.</div>
+                }
+                <div class="ps-form-actions">
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Rounded.VpnKey" OnClick="CreateKeyAsync" Disabled="_busy">Generate passkey</MudButton>
+                </div>
+            </div>
+
+            @if (_newCode is not null)
+            {
+                <div class="ps-pkbox" style="margin-top:12px">
+                    <div class="ps-cell-sub">Shown only once. Copy it now.</div>
+                    <div class="ps-pkcode">@_newCode</div>
+                    <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Rounded.ContentCopy" OnClick="CopyCodeAsync">Copy</MudButton>
+                    <MudButton Variant="Variant.Text" OnClick="@(() => _newCode = null)">Done</MudButton>
+                </div>
+            }
+
+            <div class="ps-card" style="margin-top:12px">
+                <div class="ps-card-head"><b>Passkeys</b><span class="ps-cell-sub">Latest 100</span></div>
+                @if (_keys.Count == 0) { <div class="ps-empty-inline">No passkeys yet.</div> }
+                @foreach (var k in _keys)
+                {
+                    <div class="ps-urow">
+                        <div class="ps-cell-main">
+                            <b class="ps-mono">&bull;&bull;&bull;&bull;-&bull;&bull;&bull;&bull;-&bull;&bull;&bull;&bull;-@k.Hint</b>
+                            <span class="ps-cell-sub">@(string.IsNullOrWhiteSpace(k.Note) ? "No note" : k.Note) &middot; @(k.Role == Roles.SuperAdmin ? "superadmin" : "cashier") &middot; @Describe(k)</span>
+                        </div>
+                        <span class="@KeyBadge(k.Status)">@k.Status.ToUpperInvariant()</span>
+                        @if (k.Status == "Active")
+                        {
+                            <MudIconButton Icon="@Icons.Material.Rounded.Block" Size="Size.Small" Color="Color.Error" OnClick="@(() => RevokeAsync(k))" aria-label="Revoke" />
+                        }
+                    </div>
+                }
+            </div>
+            break;
+
+        case "modules":
+            <div class="ps-card">
+                <div class="ps-card-head"><b>Modules for cashiers</b><span class="ps-cell-sub">Superadmins always see everything</span></div>
+                @foreach (var m in AppModules.All)
+                {
+                    var module = m;
+                    <div class="ps-modrow">
+                        <div class="ps-cell-main"><b>@module.Title</b><span class="ps-cell-sub">@module.Help</span></div>
+                        <MudSwitch T="bool" Value="@(Auth.IsModuleOn(module.Key))" ValueChanged="@((bool on) => SetModuleAsync(module.Key, on))" Color="Color.Primary" />
+                    </div>
+                }
+                <p class="ps-help" style="margin:10px 0 0">Always superadmin-only: Settings, Import &amp; export, Theme, Layout and Team &amp; access. A change reaches a signed-in cashier on their next page change.</p>
+            </div>
+
+            <div class="ps-card" style="margin-top:12px">
+                <div class="ps-card-head"><b>Sign-up and sessions</b></div>
+                <div class="ps-modrow">
+                    <div class="ps-cell-main"><b>Allow new accounts</b><span class="ps-cell-sub">When off, passkeys can't be used to create accounts</span></div>
+                    <MudSwitch T="bool" Value="Auth.Access.AllowSignUp" ValueChanged="@((bool on) => SetSignUpAsync(on))" Color="Color.Primary" />
+                </div>
+                <div class="ps-cell-sub" style="margin:12px 0 6px">Stay signed in for</div>
+                <div class="ps-seg-group">
+                    @foreach (var d in new[] { 7, 30, 90 })
+                    {
+                        <button type="button" class="@(Auth.Access.SessionDays == d ? "ps-seg is-on" : "ps-seg")" @onclick="@(() => SetDaysAsync(d))">@d days</button>
+                    }
+                </div>
+            </div>
+            break;
+
+        default:
+            <div class="ps-card">
+                <div class="ps-card-head"><b>Security</b></div>
+                <p class="ps-help">Passwords are stored as salted hashes and never shown. After 5 wrong tries an account is locked for 5 minutes, then 15, then 30. Passkeys are stored as hashes too, so a lost one can't be looked up: create a new one.</p>
+                <MudButton Variant="Variant.Outlined" Color="Color.Error" StartIcon="@Icons.Material.Rounded.Logout" OnClick="SignOutOthersAsync" Disabled="_busy">Sign everyone else out</MudButton>
+            </div>
+            break;
+    }
+}
+
+@code {
+    private sealed record Tab(string Key, string Title, string Icon);
+
+    private static readonly Tab[] Tabs =
+    [
+        new Tab("users", "Accounts", Icons.Material.Rounded.Group),
+        new Tab("keys", "Passkeys", Icons.Material.Rounded.VpnKey),
+        new Tab("modules", "Modules", Icons.Material.Rounded.ToggleOn),
+        new Tab("security", "Security", Icons.Material.Rounded.Shield),
+    ];
+
+    private string _tab = "users";
+    private List<UserRow> _users = new();
+    private List<PasskeyRow> _keys = new();
+    private UserRow? _resetUser;
+    private string _resetPw = "", _pkNote = "", _pkRole = Roles.Cashier;
+    private int _pkDays = 7;
+    private string? _newCode;
+    private bool _busy;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Auth.IsSuperAdmin) await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _users = await Auth.ListUsersAsync();
+        _keys = await Auth.ListPasskeysAsync();
+    }
+
+    private void Report(AuthResult r, string ok)
+    {
+        if (r.Ok) Snackbar.Add(ok, Severity.Success);
+        else Snackbar.Add(r.Error ?? "That didn't work.", Severity.Warning);
+    }
+
+    private static string Initials(string name)
+    {
+        var parts = name.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (parts.Length == 0) return "?";
+        return parts.Length == 1 ? parts[0][..1].ToUpperInvariant() : (parts[0][..1] + parts[^1][..1]).ToUpperInvariant();
+    }
+
+    private static string LastSeen(UserRow u) =>
+        u.LastLoginUtc is null ? "never signed in" : "last sign-in " + u.LastLoginUtc.Value.ToLocalTime().ToString("MMM d, h:mm tt", CultureInfo.InvariantCulture);
+
+    private static string Describe(PasskeyRow k) => k.Status switch
+    {
+        "Used" => "used by " + (k.UsedBy ?? "someone"),
+        "Active" => k.ExpiresUtc is null ? "no expiry" : "expires " + k.ExpiresUtc.Value.ToLocalTime().ToString("MMM d", CultureInfo.InvariantCulture),
+        _ => k.CreatedUtc.ToLocalTime().ToString("MMM d", CultureInfo.InvariantCulture)
+    };
+
+    private static string KeyBadge(string status) => status switch
+    {
+        "Active" => "ps-badge ps-badge-ok",
+        "Used" => "ps-badge ps-badge-low",
+        _ => "ps-badge ps-badge-out"
+    };
+
+    private async Task ToggleUserAsync(UserRow u)
+    {
+        Report(await Auth.SetUserActiveAsync(u.Id, !u.IsActive), u.IsActive ? "Account turned off" : "Account turned on");
+        await LoadAsync();
+    }
+
+    private async Task SignOutUserAsync(UserRow u)
+    {
+        Report(await Auth.SignOutUserEverywhereAsync(u.Id), "Signed out everywhere");
+    }
+
+    private void BeginReset(UserRow u)
+    {
+        _resetUser = u;
+        _resetPw = AuthCrypto.NewTempPassword();
+    }
+
+    private void GeneratePw() => _resetPw = AuthCrypto.NewTempPassword();
+
+    private async Task SaveResetAsync()
+    {
+        if (_resetUser is null) return;
+        _busy = true;
+        try
+        {
+            var r = await Auth.AdminResetPasswordAsync(_resetUser.Id, _resetPw);
+            Report(r, "Password reset. Share the temporary password with " + _resetUser.Username + ".");
+            if (r.Ok) { _resetUser = null; await LoadAsync(); }
+        }
+        finally { _busy = false; }
+    }
+
+    private async Task CreateKeyAsync()
+    {
+        _busy = true;
+        try
+        {
+            var (result, code) = await Auth.CreatePasskeyAsync(_pkNote, _pkRole, _pkDays == 0 ? null : _pkDays);
+            if (result.Ok) { _newCode = code; _pkNote = ""; await LoadAsync(); }
+            else Snackbar.Add(result.Error ?? "Couldn't create the passkey.", Severity.Warning);
+        }
+        finally { _busy = false; }
+    }
+
+    private async Task CopyCodeAsync()
+    {
+        if (_newCode is null) return;
+        await Platform.CopyTextAsync(_newCode);
+        Snackbar.Add("Passkey copied", Severity.Success);
+    }
+
+    private async Task RevokeAsync(PasskeyRow k)
+    {
+        Report(await Auth.RevokePasskeyAsync(k.Id), "Passkey revoked");
+        await LoadAsync();
+    }
+
+    private AccessSettings CloneAccess() => new()
+    {
+        Cashier = new Dictionary<string, bool>(Auth.Access.Cashier),
+        AllowSignUp = Auth.Access.AllowSignUp,
+        SessionDays = Auth.Access.SessionDays
+    };
+
+    private async Task SetModuleAsync(string key, bool on)
+    {
+        var next = CloneAccess();
+        next.Cashier[key] = on;
+        var r = await Auth.SaveAccessAsync(next);
+        if (!r.Ok) Snackbar.Add(r.Error ?? "Couldn't save.", Severity.Warning);
+    }
+
+    private async Task SetSignUpAsync(bool on)
+    {
+        var next = CloneAccess();
+        next.AllowSignUp = on;
+        var r = await Auth.SaveAccessAsync(next);
+        if (!r.Ok) Snackbar.Add(r.Error ?? "Couldn't save.", Severity.Warning);
+    }
+
+    private async Task SetDaysAsync(int days)
+    {
+        var next = CloneAccess();
+        next.SessionDays = days;
+        var r = await Auth.SaveAccessAsync(next);
+        if (!r.Ok) Snackbar.Add(r.Error ?? "Couldn't save.", Severity.Warning);
+    }
+
+    private async Task SignOutOthersAsync()
+    {
+        _busy = true;
+        try { Report(await Auth.SignOutEveryoneElseAsync(), "Everyone else was signed out"); }
+        finally { _busy = false; }
+    }
+}

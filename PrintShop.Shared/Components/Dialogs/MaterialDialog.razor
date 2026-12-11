@@ -31,6 +31,7 @@
                                      Error="@(_priceError is not null)" ErrorText="@_priceError" />
                 </div>
                 <div><span class="ps-pill-info">Price per piece &middot; @PerPieceText</span></div>
+                <MudNumericField T="decimal" @bind-Value="_m.OpsCostPerPiece" Label="Operations cost per piece" Variant="Variant.Outlined" Margin="Margin.Dense" Immediate="true" Min="0" Adornment="Adornment.Start" AdornmentText="@Prefs.Current.Currency" HelperText="Handling, water, cold storage, wastage. Added to a costing's operations cost for every piece used." />
             </div>
 
             <div class="ps-dlg-sec">
@@ -151,5 +152,6 @@
         d.UsedStock = s.UsedStock;
         d.WhereBought = FormHelp.N(s.WhereBought);
         d.SupplierLink = FormHelp.N(s.SupplierLink);
+        d.OpsCostPerPiece = Math.Max(0, s.OpsCostPerPiece);
     }
 }

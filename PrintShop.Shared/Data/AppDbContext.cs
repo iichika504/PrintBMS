@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using PrintShop.Data.Entities;
 
 namespace PrintShop.Data;
@@ -7,6 +7,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
 {
     public DbSet<LookupItem> LookupItems => Set<LookupItem>();
     public DbSet<AppSetting> AppSettings => Set<AppSetting>();
+    public DbSet<AppUser> AppUsers => Set<AppUser>();
+    public DbSet<InvitePasskey> InvitePasskeys => Set<InvitePasskey>();
+    public DbSet<AuthSession> AuthSessions => Set<AuthSession>();
     public DbSet<Material> Materials => Set<Material>();
     public DbSet<Sale> Sales => Set<Sale>();
     public DbSet<Expense> Expenses => Set<Expense>();

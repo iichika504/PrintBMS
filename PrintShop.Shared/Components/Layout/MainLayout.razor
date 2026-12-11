@@ -1,3 +1,4 @@
+@layout AuthLayout
 @inherits LayoutComponentBase
 @implements IDisposable
 @using System.Globalization
@@ -326,6 +327,8 @@ else
             new NavItem("Import", "/import", Icons.Material.Rounded.CloudUpload),
             new NavItem("Layout", "/layout", Icons.Material.Rounded.ViewQuilt),
             new NavItem("Theme", "/theme", Icons.Material.Rounded.Palette),
+            new NavItem("Team & access", "/admin", Icons.Material.Rounded.AdminPanelSettings),
+            new NavItem("Account", "/account", Icons.Material.Rounded.AccountCircle),
             new NavItem("Settings", "/settings", Icons.Material.Rounded.Settings),
         ]),
     ];

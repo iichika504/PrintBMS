@@ -27,6 +27,7 @@ builder.Services.AddScoped<IPlatformService, WebPlatformService>();
 builder.Services.AddScoped<SettingsService>();
 builder.Services.AddScoped<LookupService>();
 builder.Services.AddScoped<AlertsService>();
+builder.Services.AddScoped<AuthService>();
 builder.Services.AddScoped<DataService>();
 builder.Services.AddScoped<ExcelImportService>();
 builder.Services.AddScoped<UpdateService>();
