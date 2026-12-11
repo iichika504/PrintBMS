@@ -1,16 +1,9 @@
 {
-  "name": "PrintShop",
-  "short_name": "PrintShop",
+  "name": "BloomShop",
+  "short_name": "BloomShop",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#0b1115",
-  "theme_color": "#0F766E",
-  "icons": [
-    {
-      "src": "icon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
-      "purpose": "any"
-    }
-  ]
+  "theme_color": "#BE185D",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
 }

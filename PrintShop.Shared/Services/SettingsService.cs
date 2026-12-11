@@ -8,10 +8,10 @@ namespace PrintShop.Services;
 
 public class AppPreferences
 {
-    public string BusinessName { get; set; } = "PrintShop";
+    public string BusinessName { get; set; } = "BloomShop";
     public string Currency { get; set; } = "\u20B1";
     public int LowStockThreshold { get; set; } = 5;
-    public string Primary { get; set; } = "#0F766E";
+    public string Primary { get; set; } = "#BE185D";
     public string Secondary { get; set; } = "#F59E0B";
     public bool DarkMode { get; set; }
     public bool Compact { get; set; } = true;

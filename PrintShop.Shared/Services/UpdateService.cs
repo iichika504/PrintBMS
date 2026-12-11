@@ -28,7 +28,8 @@ public class UpdateService(IPlatformService platform, IDbContextFactory<AppDbCon
 {
     // defaults (can be changed in Settings > About without touching code)
     public const string Owner = "iichika504";
-    public const string Repo = "PrintBMS";
+    public const string Repo = "BloomShop";
+    public const string ApkPrefix = "bloomshop-";
 
     private static readonly Regex VersionRx = new(@"(\d+)\.(\d+)(?:\.(\d+))?(?:\.(\d+))?", RegexOptions.Compiled);
 
@@ -112,6 +113,7 @@ public class UpdateService(IPlatformService platform, IDbContextFactory<AppDbCon
                 {
                     var n = Str(a, "name");
                     if (!n.EndsWith(".apk", StringComparison.OrdinalIgnoreCase)) continue;
+                    if (ApkPrefix.Length > 0 && !n.StartsWith(ApkPrefix, StringComparison.OrdinalIgnoreCase)) continue;
                     var preferred = apkUrl is null || n.Contains("signed", StringComparison.OrdinalIgnoreCase);
                     if (!preferred) continue;
                     apkName = n;
@@ -154,7 +156,7 @@ public class UpdateService(IPlatformService platform, IDbContextFactory<AppDbCon
         if (done.Version == info.Version) return;
 
         var (color, _) = ThemeExtras.Colors(ThemeExtras.Current, new AppPreferences());
-        await platform.NotifyAsync("PrintShop " + info.Version + " is ready", "Open the app and tap Update to install it. Your data is kept.", color);
+        await platform.NotifyAsync("BloomShop " + info.Version + " is ready", "Open the app and tap Update to install it. Your data is kept.", color);
         await JsonStore.SaveAsync(factory, "update-notified", new UpdateNotified { Version = info.Version });
     }
 

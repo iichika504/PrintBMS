@@ -12,14 +12,13 @@ public static class DbInit
         await db.Database.MigrateAsync();
 
         var latest = db.Database.GetMigrations().LastOrDefault() ?? "none";
-        var stamp = "v1:" + latest + (demo ? ":demo" : "");
+        var stamp = "v1:flower:" + latest;
         var marker = await db.AppSettings.FirstOrDefaultAsync(a => a.Key == "db-ready");
         if (marker?.Value == stamp) return;
 
-        var demoOn = demo && !await db.AppSettings.AnyAsync(a => a.Key == "demo-off");
-        await DbSeeder.SeedAsync(db, demoOn);
-        await PriceListSeed.SeedAsync(db);
-        if (demoOn) await CostingSeed.SeedAsync(db);
+        await FlowerSeed.SeedLookupsAsync(db);      // first, so the printing defaults are never added
+        await DbSeeder.SeedAsync(db, false);
+        await FlowerSeed.SeedPricesAsync(db);
 
         if (marker is null) db.AppSettings.Add(new AppSetting { Key = "db-ready", Value = stamp });
         else marker.Value = stamp;

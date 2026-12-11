@@ -1,7 +1,7 @@
 param([Parameter(Mandatory = $true)][string]$Version)   # three parts, e.g. 1.0.1
 
 $ErrorActionPreference = "Stop"
-$repo = "your-github-username/your-repo"
+$repo = "iichika504/BloomShop"
 $proj = Join-Path $PSScriptRoot "PrintShop.Maui\PrintShop.Maui.csproj"
 $ks   = Join-Path $PSScriptRoot "printshop.keystore"
 
@@ -24,13 +24,13 @@ if ($LASTEXITCODE -ne 0) { throw "Publish failed" }
 $apk = Get-ChildItem (Split-Path $proj) -Recurse -Filter *-Signed.apk | Sort-Object LastWriteTime -Descending | Select-Object -First 1
 if (-not $apk) { throw "No signed APK found" }
 New-Item -ItemType Directory -Force (Join-Path $PSScriptRoot "releases") | Out-Null
-$dest = Join-Path $PSScriptRoot "releases\PrintShop-$Version.apk"
+$dest = Join-Path $PSScriptRoot "releases\bloomshop-$Version.apk"
 Copy-Item $apk.FullName $dest -Force
 Write-Host "APK ready: $dest" -ForegroundColor Green
 
 if (Get-Command gh -ErrorAction SilentlyContinue) {
     $notes = Read-Host "What's new in this version? (one line)"
-    gh release create "v$Version" $dest --repo $repo --title "PrintShop $Version" --notes $notes
+    gh release create "bloomshop-v$Version" $dest --repo $repo --title "BloomShop $Version" --notes $notes
     Write-Host "Published v$Version to github.com/$repo" -ForegroundColor Green
 } else {
     Write-Host "Upload it: github.com/$repo/releases -> Draft a new release -> tag v$Version -> attach the APK -> Publish."

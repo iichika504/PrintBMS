@@ -10,8 +10,8 @@
 		<Nullable>enable</Nullable>
 		<EnableDefaultCssItems>false</EnableDefaultCssItems>
 
-		<ApplicationTitle>PrintShop</ApplicationTitle>
-		<ApplicationId>com.printshop.app</ApplicationId>
+		<ApplicationTitle>BloomShop</ApplicationTitle>
+		<ApplicationId>com.bloomshop.app</ApplicationId>
 		<ApplicationDisplayVersion>1.1.1</ApplicationDisplayVersion>
 		<ApplicationVersion>17</ApplicationVersion>
 
@@ -32,8 +32,8 @@
 	</PropertyGroup>
 
 	<ItemGroup>
-		<MauiIcon Include="Resources\AppIcon\appicon.svg" ForegroundFile="Resources\AppIcon\appiconfg.svg" Color="#0F766E" />
-		<MauiSplashScreen Include="Resources\Splash\splash.svg" Color="#0F766E" BaseSize="128,128" />
+		<MauiIcon Include="Resources\AppIcon\appicon.svg" ForegroundFile="Resources\AppIcon\appiconfg.svg" Color="#BE185D" />
+		<MauiSplashScreen Include="Resources\Splash\splash.svg" Color="#BE185D" BaseSize="128,128" />
 		<MauiImage Include="Resources\Images\*" />
 		<MauiFont Include="Resources\Fonts\*" />
 		<MauiAsset Include="Resources\Raw\**" LogicalName="%(RecursiveDir)%(Filename)%(Extension)" />

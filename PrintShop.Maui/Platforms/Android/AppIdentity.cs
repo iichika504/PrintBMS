@@ -88,13 +88,15 @@ public static class AppIdentity
         }
         else
         {
-            canvas.DrawRoundRect(new Android.Graphics.RectF(62f, 36f, 130f, 84f), 8f, 8f, fg);      // paper in
-            canvas.DrawRoundRect(new Android.Graphics.RectF(34f, 72f, 158f, 138f), 16f, 16f, fg);    // printer body
-            using var cut = new Android.Graphics.Paint(Android.Graphics.PaintFlags.AntiAlias);
-            cut.SetShader(new Android.Graphics.LinearGradient(0f, 0f, size, size, a, b, Android.Graphics.Shader.TileMode.Clamp!));
-            canvas.DrawRoundRect(new Android.Graphics.RectF(54f, 112f, 138f, 164f), 10f, 10f, cut); // slot
-            canvas.DrawRoundRect(new Android.Graphics.RectF(60f, 118f, 132f, 160f), 8f, 8f, fg);    // paper out
-            canvas.DrawCircle(140f, 90f, 5f, cut);                                                   // light
+            using var center = new Android.Graphics.Paint(Android.Graphics.PaintFlags.AntiAlias);
+            center.SetShader(new Android.Graphics.LinearGradient(0f, 0f, size, size, a, b, Android.Graphics.Shader.TileMode.Clamp!));
+            for (var i = 0; i < 6; i++)
+            {
+                var angle = i * Math.PI / 3.0;
+                canvas.DrawCircle(96f + (float)Math.Cos(angle) * 36f, 96f + (float)Math.Sin(angle) * 36f, 26f, fg);
+            }
+            canvas.DrawCircle(96f, 96f, 22f, fg);
+            canvas.DrawCircle(96f, 96f, 14f, center);
         }
         return bmp;
     }

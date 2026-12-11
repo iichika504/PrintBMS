@@ -7,7 +7,7 @@ namespace PrintShop.Services;
 public sealed class ThemeSettings
 {
     public string Gradient { get; set; } = "accent";   // accent | custom | a preset key
-    public string C1 { get; set; } = "#0F766E";
+    public string C1 { get; set; } = "#BE185D";
     public string C2 { get; set; } = "#F59E0B";
     public string Motion { get; set; } = "full";       // full | reduced | off
     public string IconName { get; set; } = "";
@@ -22,7 +22,7 @@ public static class ThemeExtras
     public static readonly Preset[] Presets =
     [
         new Preset("accent", "My accent colours", "", ""),
-        new Preset("gold", "Teal and gold", "#0F766E", "#F59E0B"),
+        new Preset("gold", "Rose and gold", "#BE185D", "#F59E0B"),
         new Preset("ocean", "Ocean", "#0369A1", "#0D9488"),
         new Preset("sunset", "Sunset", "#C2410C", "#DB2777"),
         new Preset("violet", "Violet and rose", "#6D28D9", "#DB2777"),
@@ -70,13 +70,13 @@ public static class ThemeExtras
         if (t.Gradient == "custom" && IsHex(t.C1) && IsHex(t.C2)) return (t.C1, t.C2);
         var preset = Presets.FirstOrDefault(x => x.Key == t.Gradient);
         if (preset is not null && preset.Key != "accent" && preset.C1.Length > 0) return (preset.C1, preset.C2);
-        return (IsHex(p.Primary) ? p.Primary : "#0F766E", IsHex(p.Secondary) ? p.Secondary : "#F59E0B");
+        return (IsHex(p.Primary) ? p.Primary : "#BE185D", IsHex(p.Secondary) ? p.Secondary : "#F59E0B");
     }
 
     private static ThemeSettings Normalize(ThemeSettings t)
     {
         if (!Motions.Contains(t.Motion)) t.Motion = "full";
-        if (!IsHex(t.C1)) t.C1 = "#0F766E";
+        if (!IsHex(t.C1)) t.C1 = "#BE185D";
         if (!IsHex(t.C2)) t.C2 = "#F59E0B";
         if (t.Gradient != "custom" && !Presets.Any(x => x.Key == t.Gradient)) t.Gradient = "accent";
         if (t.IconStyle != "initials") t.IconStyle = "printer";
